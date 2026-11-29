@@ -72,6 +72,7 @@ class MirageVpnService : VpnService() {
     private var userStopped = false
 
     private var vpnInterface: ParcelFileDescriptor? = null
+    private var tunBandwidthLimiter: TunBandwidthLimiter? = null
     private lateinit var notificationManager: VpnNotificationManager
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var vlessKeyRepository: VlessKeyRepository
@@ -1148,7 +1149,7 @@ class MirageVpnService : VpnService() {
                 "sid_present=${server.shortId.isNotBlank()}, flow=${if (server.flow.isBlank()) "flowless" else "vision"}" +
                 ", fp=${server.fingerprint}"
         )
-        val (started, errorMsg) = xrayController?.startXray(server, pfd.fd, currentTunMtu()) ?: Pair(false, "Unknown Error")
+        val (started, errorMsg) = xrayController?.startXray(server, resolveXrayTunFd(pfd), currentTunMtu()) ?: Pair(false, "Unknown Error")
         if (!isCurrentTunnel(pfd)) {
             return TunnelAttempt(coreStarted = started, trafficFlows = false)
         }
@@ -1387,7 +1388,7 @@ class MirageVpnService : VpnService() {
                     AppLogger.i(TAG, "Сторож: мягкое переключение на альтернативный узел ${nextCandidate.tag}...")
                     xrayController?.stopXray()
                     delay(200)
-                    val (started, errorMsg) = xrayController?.startXray(nextCandidate, pfd.fd, currentTunMtu()) ?: Pair(false, "Unknown")
+                    val (started, errorMsg) = xrayController?.startXray(nextCandidate, resolveXrayTunFd(pfd), currentTunMtu()) ?: Pair(false, "Unknown")
                     if (started && xrayController?.verifyDataPlane(4000) == true) {
                         _activeServer.value = nextCandidate
                         _tunnelHealthy.value = true
@@ -1447,6 +1448,29 @@ class MirageVpnService : VpnService() {
         }
     }
 
+    private fun isFreePlanActive(): Boolean {
+        val selectedPlan = settingsRepository.selectedServerPlan
+        val hasSub = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance.hasActiveSubscription()
+        return !(hasSub && AppConfigRepository.node(selectedPlan) != null)
+    }
+
+    private fun resolveXrayTunFd(pfd: ParcelFileDescriptor): Int {
+        tunBandwidthLimiter?.stop()
+        tunBandwidthLimiter = null
+        if (!isFreePlanActive()) return pfd.fd
+        val limiter = TunBandwidthLimiter(
+            realTunFd = pfd.fileDescriptor,
+            maxBytesPerSec = TunBandwidthLimiter.FREE_PLAN_75_MBPS_BYTES_PER_SEC
+        )
+        val limitedFd = limiter.start()
+        return if (limitedFd != null) {
+            tunBandwidthLimiter = limiter
+            limitedFd
+        } else {
+            pfd.fd
+        }
+    }
+
     private fun stopVpn(cancelConnectionJob: Boolean = true, stopService: Boolean = true) {
         if (_vpnState.value == VpnState.DISCONNECTED && vpnInterface == null) {
             AppLogger.d(TAG, "Повторная остановка пропущена: туннель уже закрыт")
@@ -1471,6 +1495,8 @@ class MirageVpnService : VpnService() {
         } catch (e: Throwable) {
             Log.e(TAG, "Error stopping Xray: ${e.message}")
         }
+        tunBandwidthLimiter?.stop()
+        tunBandwidthLimiter = null
         // Xray уже закрыл журналы — теперь их можно безопасно подрезать.
         com.naua_security_mirage.app.util.LogHelper.enforceLogBudget(this)
 
@@ -1791,7 +1817,7 @@ class MirageVpnService : VpnService() {
                     val pfd = vpnInterface
                     val server = _activeServer.value ?: vlessKeyRepository.getVlessServers().firstOrNull()
                     if (server != null && pfd != null && vpnInterface === pfd && _vpnState.value == VpnState.CONNECTED) {
-                        val (started, errorMsg) = xrayController?.startXray(server, pfd.fd, currentTunMtu()) ?: Pair(false, "Unknown")
+                        val (started, errorMsg) = xrayController?.startXray(server, resolveXrayTunFd(pfd), currentTunMtu()) ?: Pair(false, "Unknown")
                         val trafficOk = started && xrayController?.verifyDataPlane(5000) == true
                         if (trafficOk) {
                             _tunnelHealthy.value = true
