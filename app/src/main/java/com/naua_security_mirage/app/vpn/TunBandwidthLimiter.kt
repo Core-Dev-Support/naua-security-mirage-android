@@ -28,9 +28,9 @@ class TunBandwidthLimiter(
     fun start(): Int? {
         if (running) return xrayEnd?.fd
         return try {
-            val pair = Os.socketpair(OsConstants.AF_UNIX, OsConstants.SOCK_DGRAM, 0)
-            val appFd = pair[0]
-            val xrayRawFd = pair[1]
+            val appFd = FileDescriptor()
+            val xrayRawFd = FileDescriptor()
+            Os.socketpair(OsConstants.AF_UNIX, OsConstants.SOCK_DGRAM, 0, appFd, xrayRawFd)
             configureSocketBuffers(appFd)
             configureSocketBuffers(xrayRawFd)
 
