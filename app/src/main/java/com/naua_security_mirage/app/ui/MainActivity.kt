@@ -2689,9 +2689,8 @@ class MainActivity : AppCompatActivity() {
                     val hasPaid = manager.hasActiveSubscription()
                     val paidPlan = settingsRepository.selectedServerPlan
                     val paidNode = AppConfigRepository.node(paidPlan)
-                    val isPaidPlan = paidNode != null && hasPaid
 
-                    val statusText: String = if (isPaidPlan && paidNode != null) {
+                    val statusText: String = if (paidNode != null && hasPaid) {
                         val preferredProto = settingsRepository.getProtocolForNode(paidNode.id)
                         AppLogger.i("DataRefresh", "Точечное обновление выбранного платного узла ${paidNode.id} (протокол: $preferredProto)")
 

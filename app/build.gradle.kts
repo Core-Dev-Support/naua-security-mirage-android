@@ -9,7 +9,6 @@ plugins {
 
 android {
     namespace = "com.naua_security_mirage.app"
-    compileSdk = 34
 
     fun getSecret(name: String, default: String = ""): String {
         val prop = project.findProperty(name) as String?
