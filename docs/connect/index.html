@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="ru" data-theme="newyear">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="index, follow">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="NAUA Security Mirage v1.4.2.1 — нативный Android VPN на VLESS + Reality, Hysteria 2 и XHTTP. Новогодняя тема, Авто-VPN при открытии приложений, split-tunneling, без рекламы и трекеров.">
+<meta property="og:title" content="NAUA Security Mirage v1.4.2.1 — Android VPN">
+<meta property="og:description" content="Авто-VPN при открытии приложений · VLESS + Reality · Hysteria 2 · XHTTP · без рекламы и трекеров.">
+<meta property="og:type" content="website">
+<title>NAUA Security Mirage v1.4.2.1 — Android VPN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Unbounded:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=1.4.4">
+</head>
+<body>
+
+<!-- ==================== CONNECT MODE (?u=...) ==================== -->
+<main id="connectView" class="connect-wrap hidden">
+  <div class="connect-logo" aria-hidden="true">
+    <svg viewBox="0 0 192 192" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="auroraC" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#161821"/><stop offset="1" stop-color="#0a0b10"/>
+        </linearGradient>
+      </defs>
+      <path d="M32,16 h128 a32,32 0 0 1 32,32 v96 a32,32 0 0 1 -32,32 h-128 a32,32 0 0 1 -32,-32 v-96 a32,32 0 0 1 32,-32 z" fill="url(#auroraC)"/>
+      <path d="M32,18 h128 a30,30 0 0 1 30,30 v96 a30,30 0 0 1 -30,30 h-128 a30,30 0 0 1 -30,-30 v-96 a30,30 0 0 1 30,-30 z" fill="none" stroke="#4DE8A33D" stroke-width="2"/>
+      <g transform="translate(42,42) scale(4.5)">
+        <path d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12c5.16,-1.26 9,-6.45 9,-12V5L12,1zM12,11.99h7c-0.53,4.12 -3.28,7.79 -7,8.94V12H5V6.3l7,-3.11v8.8z" fill="#e8a33d"/>
+      </g>
+    </svg>
+  </div>
+  <h1>NAUA Mirage</h1>
+  <p class="connect-sub" id="subtitle">Подключение к VPN</p>
+  <div class="connect-hint" id="hint"></div>
+  <a class="c-btn primary" id="happ" href="#" rel="noreferrer"><span>Открыть в Happ</span><span class="tag">рекомендуем</span></a>
+  <a class="c-btn" id="hiddify" href="#" rel="noreferrer"><span>Открыть в Hiddify</span></a>
+  <a class="c-btn" id="v2rayng" href="#" rel="noreferrer"><span>Открыть в v2rayTun</span></a>
+  <p class="c-note hidden" id="appHint"></p>
+  <div class="c-divider"></div>
+  <button class="c-btn" id="copy" type="button" style="margin-bottom:0;"><span>📋 Скопировать ссылку</span></button>
+  <p class="c-note" id="note"></p>
+  <p class="c-note" id="verificationNote" style="margin-top:10px;font-size:12px;opacity:.75;"></p>
+</main>
+
+<!-- ==================== LANDING MODE ==================== -->
+<div id="landingView" class="hidden">
+  <canvas id="snowCanvas" aria-hidden="true"></canvas>
+  <div class="garland" aria-hidden="true">
+    <span class="g-bulb"></span><span class="g-bulb"></span><span class="g-bulb"></span><span class="g-bulb"></span>
+    <span class="g-bulb"></span><span class="g-bulb"></span><span class="g-bulb"></span><span class="g-bulb"></span>
+    <span class="g-bulb"></span><span class="g-bulb"></span><span class="g-bulb"></span><span class="g-bulb"></span>
+    <span class="g-bulb"></span><span class="g-bulb"></span><span class="g-bulb"></span><span class="g-bulb"></span>
+    <span class="g-bulb"></span><span class="g-bulb"></span><span class="g-bulb"></span><span class="g-bulb"></span>
+  </div>
+  <header class="top-bar">
+    <div class="top-inner">
+      <a class="brand" href="#top">
+        <svg viewBox="0 0 192 192" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M32,16 h128 a32,32 0 0 1 32,32 v96 a32,32 0 0 1 -32,32 h-128 a32,32 0 0 1 -32,-32 v-96 a32,32 0 0 1 32,-32 z" fill="#161821"/>
+          <path d="M32,18 h128 a30,30 0 0 1 30,30 v96 a30,30 0 0 1 -30,30 h-128 a30,30 0 0 1 -30,-30 v-96 a30,30 0 0 1 30,-30 z" fill="none" stroke="#e8a33d55" stroke-width="3"/>
+          <g transform="translate(42,42) scale(4.5)">
+            <path d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12c5.16,-1.26 9,-6.45 9,-12V5L12,1zM12,11.99h7c-0.53,4.12 -3.28,7.79 -7,8.94V12H5V6.3l7,-3.11v8.8z" fill="#e8a33d"/>
+          </g>
+        </svg>
+        <span>NAUA Security Mirage</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#autovpn" data-i18n="nav_autovpn">Авто-VPN</a>
+        <a href="#highlights" data-i18n="nav_highlights">Возможности</a>
+        <a href="#modes" data-i18n="nav_styles">Режимы</a>
+        <a href="#plans" data-i18n="nav_plans">Подписка</a>
+        <a href="#download" data-i18n="nav_download">Скачать</a>
+      </nav>
+      <div class="top-controls">
+        <button class="theme-btn" id="themeBtn" type="button" aria-label="Theme">❄️</button>
+        <div class="theme-menu hidden" id="themeMenu">
+          <button class="theme-opt" data-theme="newyear" type="button"><span data-i18n="theme_ny">❄️ Новогодняя ✨</span><span>🎄</span></button>
+          <button class="theme-opt" data-theme="system" type="button"><span data-i18n="theme_sys">Как в системе</span><span>◐</span></button>
+          <button class="theme-opt" data-theme="dark" type="button"><span data-i18n="theme_dark">Тёмная</span><span>🌙</span></button>
+          <button class="theme-opt" data-theme="light" type="button"><span data-i18n="theme_light">Светлая</span><span>☀️</span></button>
+        </div>
+        <div class="lang-pill">
+          <button type="button" data-lang="ru" class="active">RU</button>
+          <button type="button" data-lang="en">EN</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="wrap hero-grid">
+      <div>
+        <div class="eyebrow"><span class="pulse-dot"></span><span data-i18n="eyebrow">v1.4.2.1 · VLESS + Reality · Hysteria 2 · XHTTP</span></div>
+        <h1 data-i18n="hero_title">VPN, который сам включается <span class="hl">где нужно</span></h1>
+        <p class="hero-lead" data-i18n="hero_lead">Нативный Android-клиент на ядре Xray. Авто-VPN запускает защиту при открытии нужных приложений, трафик маскируется под обычный HTTPS, а рекламы нет вообще.</p>
+        <div class="cta-row">
+          <a class="btn-lg primary" href="https://github.com/Core-Dev-Support/naua-security-mirage-android/releases/latest" target="_blank" rel="noreferrer" data-i18n="cta_dl">Скачать APK v1.4.2.1</a>
+          <a class="btn-lg ghost" href="https://github.com/Core-Dev-Support/naua-security-mirage-android" target="_blank" rel="noreferrer" data-i18n="cta_gh">Исходники на GitHub</a>
+        </div>
+        <div class="trust-facts">
+          <span><b>✓</b> <span data-i18n="fact_1">Авто-VPN при открытии приложений</span></span>
+          <span><b>✓</b> <span data-i18n="fact_2">Без рекламы и трекеров</span></span>
+          <span><b>✓</b> <span data-i18n="fact_3">1 подписка на все устройства</span></span>
+        </div>
+      </div>
+
+      <div class="hero-card-col">
+        <div class="hero-card">
+          <div class="aurora-bg"></div>
+          <div class="vpn-stage">
+            <button class="vpn-btn" id="heroVpnBtn" type="button" aria-label="VPN">
+              <svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.05.88-3.89 2.29-5.17L5.88 5.42A8.95 8.95 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z"/></svg>
+            </button>
+            <div class="vpn-status" id="vpnStatus">Отключено</div>
+            <div class="vpn-meta" id="vpnMeta">Нажми, чтобы проверить подключение</div>
+          </div>
+          <div class="hero-card-facts">
+            <div class="hc-row"><span>Авто-VPN</span><span class="hc-val" data-i18n="hc_v0">Сам старт и стоп по приложениям</span></div>
+            <div class="hc-row"><span>VLESS · Hysteria 2 · XHTTP</span><span class="hc-val" data-i18n="hc_v1">Маскировка под HTTPS</span></div>
+            <div class="hc-row"><span>Split-tunneling</span><span class="hc-val" data-i18n="hc_v2">.ru и банки напрямую</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="autovpn">
+    <div class="wrap">
+      <div class="autovpn-box">
+        <div>
+          <span class="new-badge" data-i18n="av_badge">NEW в v1.4.1</span>
+          <h2 data-i18n="av_title">Авто-VPN при открытии приложений</h2>
+          <p data-i18n="av_desc">Больше не нужно каждый раз включать и выключать VPN вручную. Выберите нужные приложения один раз — NAUA Security Mirage сам поднимет туннель при их запуске и отключит после выхода.</p>
+          <div class="av-points">
+            <div><b>✓</b> <span data-i18n="av_p1">Пресет «По умолчанию (РФ)» — сразу отмечает популярные сервисы</span></div>
+            <div><b>✓</b> <span data-i18n="av_p2">Таймер отключения после выхода: сразу, 5 с, 15 с, 30 с, 1 мин</span></div>
+            <div><b>✓</b> <span data-i18n="av_p3">Работает без root через системный доступ к истории использования</span></div>
+          </div>
+        </div>
+        <div class="av-demo">
+          <div class="av-demo-top">
+            <span data-i18n="av_demo_hdr">Симуляция запуска приложения</span>
+            <span class="av-pill" id="avStatePill">VPN выключен</span>
+          </div>
+          <div class="av-apps" id="avApps">
+            <button class="av-app" type="button" data-vpn="1"><span>YouTube</span><span class="av-tag" data-i18n="av_tag_on">Авто-VPN</span></button>
+            <button class="av-app" type="button" data-vpn="1"><span>Discord</span><span class="av-tag" data-i18n="av_tag_on">Авто-VPN</span></button>
+            <button class="av-app" type="button" data-vpn="0"><span>Банк / Госуслуги</span><span class="av-tag" data-i18n="av_tag_off">Напрямую</span></button>
+            <button class="av-app" type="button" data-vpn="0"><span>Рабочий стол</span><span class="av-tag" data-i18n="av_tag_exit">Выход (5 с)</span></button>
+          </div>
+          <div class="av-demo-note" id="avDemoNote" data-i18n="av_demo_note">Нажми на приложение выше, чтобы посмотреть реакцию Авто-VPN</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="highlights">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <span class="kicker" data-i18n="k_high">Возможности</span>
+          <h2 data-i18n="h_high">Почему выбирают нас</h2>
+        </div>
+        <p class="sec-sub" data-i18n="s_high">От маскировки трафика под обычный HTTPS до самозащиты APK и единой подписки.</p>
+      </div>
+      <div class="bento">
+        <div class="b-card span-4">
+          <div>
+            <h3 data-i18n="b1_t">Маскировка от DPI и ТСПУ</h3>
+            <p data-i18n="b1_d">VLESS + Reality имитирует обычную TLS 1.3 сессию. В ветке 1.4.1-beta тестируются Hysteria 2 и XHTTP.</p>
+          </div>
+          <div>
+            <div class="chips">
+              <span class="chip">VLESS + Reality</span>
+              <span class="chip">Hysteria 2 (hy2)</span>
+              <span class="chip">XHTTP (SplitHTTP)</span>
+              <span class="chip">uTLS</span>
+            </div>
+            <div class="dpi-demo"><span>App → Reality TLS 1.3</span><span class="ok">● HTTPS 200 OK</span></div>
+          </div>
+        </div>
+        <div class="b-card span-2">
+          <h3 data-i18n="b2_t">Умный автовыбор</h3>
+          <p data-i18n="b2_d">Клиент замеряет пинг, потери и джиттер до всех узлов, проверяет реальный проход трафика и сам переключается при сбое.</p>
+          <div class="chips"><span class="chip">Ping + Loss + Jitter</span></div>
+        </div>
+        <div class="b-card span-3">
+          <h3 data-i18n="b3_t">Split-tunneling</h3>
+          <p data-i18n="b3_d">Весь .ru-трафик, банки и выбранные приложения идут напрямую на полной скорости.</p>
+          <ul class="b-list">
+            <li>Per-App Proxy</li>
+            <li>geosite.dat (.ru direct)</li>
+          </ul>
+        </div>
+        <div class="b-card span-3">
+          <h3 data-i18n="b4_t">Безопасный старт</h3>
+          <p data-i18n="b4_d">AppShield проверяет SHA-256 подписи APK, блокирует отладчик, Frida, эмулятор и подделанные сборки.</p>
+          <div class="chips"><span class="chip">v2/v3 Sign</span><span class="chip">No AD_ID</span></div>
+        </div>
+        <div class="b-card span-3">
+          <h3 data-i18n="b5_t">DNS в туннеле и FLAG_SECURE</h3>
+          <p data-i18n="b5_d">DNS не утекает к провайдеру. При включённом «Частном DNS» Android появляется подсказка, а экран защищён от скриншотов.</p>
+        </div>
+        <div class="b-card span-3">
+          <h3 data-i18n="b6_t">1 подписка на все устройства</h3>
+          <p data-i18n="b6_d">Экспорт VLESS-ключей и QR для ПК (Happ, v2rayN, Nekoray), iPhone/iPad (Happ, Shadowrocket) и Smart TV.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="modes">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <span class="kicker" data-i18n="k_modes">Режимы работы</span>
+          <h2 data-i18n="h_modes">Бесплатный пул или выделенные серверы</h2>
+        </div>
+        <p class="sec-sub" data-i18n="s_modes">Пользуйтесь бесплатно без регистрации или подключите подписку для максимальной скорости и всех устройств.</p>
+      </div>
+      <div class="showcase-grid">
+        <div class="panel">
+          <div class="mode-badge" data-i18n="plan_free">Бесплатный режим</div>
+          <h3 style="font-family:var(--f-display);margin:10px 0 14px;" data-i18n="free_h">Старт в один тап</h3>
+          <div class="compare-list" id="compareFree"></div>
+        </div>
+        <div class="panel panel-accent">
+          <div class="mode-badge accent" data-i18n="plan_paid">Платная подписка</div>
+          <h3 style="font-family:var(--f-display);margin:10px 0 14px;" data-i18n="paid_h">Максимум возможностей</h3>
+          <div class="compare-list" id="comparePaid"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <span class="kicker" data-i18n="k_all">Под капотом</span>
+          <h2 data-i18n="h_all">Что именно работает в приложении</h2>
+        </div>
+        <p class="sec-sub" data-i18n="s_all">Нажмите на любой блок, чтобы посмотреть технические детали реализации.</p>
+      </div>
+      <div class="features-matrix" id="featuresMatrix">
+        <div class="f-cell" tabindex="0">
+          <div class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+          <h3 data-i18n="f1_t">Ядро и сеть</h3>
+          <p class="sub" data-i18n="f1_s">VpnService + libXray (libgojni.so)</p>
+          <ul>
+            <li data-i18n="f1_l1">Автовыбор узла по <span class="opt">пинг</span> <span class="opt">потери</span> <span class="opt">джиттер</span></li>
+            <li data-i18n="f1_l2">Проверка реального трафика после старта ядра</li>
+            <li data-i18n="f1_l3"><span class="opt">2 Quick Settings</span> плитки и автозапуск при загрузке</li>
+          </ul>
+          <div class="f-detail" data-i18n="f1_det">Если выбранный сервер перестал пропускать пакеты, контроллер перебирает следующий узел автоматически.</div>
+        </div>
+        <div class="f-cell" tabindex="0">
+          <div class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
+          <h3 data-i18n="f2_t">Протоколы и маршруты</h3>
+          <p class="sub" data-i18n="f2_s">Маскировка и обход .ru</p>
+          <ul>
+            <li data-i18n="f2_l1"><span class="opt">VLESS + Reality</span> (в тесте — <span class="opt">Hysteria 2</span> и <span class="opt">XHTTP</span>)</li>
+            <li data-i18n="f2_l2">Обновляемый <span class="opt">geosite.dat</span> пускает .ru мимо VPN</li>
+            <li data-i18n="f2_l3">Per-App Proxy без <span class="opt">QUERY_ALL_PACKAGES</span></li>
+          </ul>
+          <div class="f-detail" data-i18n="f2_det">Список приложений запрашивается точечно через &lt;queries&gt; в манифесте, а пользовательские домены настраиваются отдельно.</div>
+        </div>
+        <div class="f-cell" tabindex="0">
+          <div class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          <h3 data-i18n="f3_t">Безопасность и приватность</h3>
+          <p class="sub" data-i18n="f3_s">Без логов трафика и рекламы</p>
+          <ul>
+            <li data-i18n="f3_l1"><span class="opt">AD_ID</span> вырезан; телеметрия Firebase отключается</li>
+            <li data-i18n="f3_l2">Токены в <span class="opt">EncryptedSharedPreferences</span>, <span class="opt">Kill Switch</span></li>
+            <li data-i18n="f3_l3">Обновления с проверкой подписи <span class="opt">v2/v3</span></li>
+          </ul>
+          <div class="f-detail" data-i18n="f3_det">На старте сверяется SHA-256 подписи APK, блокируются отладчик, Frida, root и эмулятор.</div>
+        </div>
+        <div class="f-cell" tabindex="0">
+          <div class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 3v18M3 9h18"/></svg></div>
+          <h3 data-i18n="f4_t">Внешний вид</h3>
+          <p class="sub" data-i18n="f4_s">Своё оформление экрана</p>
+          <ul>
+            <li data-i18n="f4_l1">5 стилей кнопки: <span class="opt">Стандарт</span> <span class="opt">Cyber Earth</span> <span class="opt">Quantum Core</span> <span class="opt">Holo-Shield</span> <span class="opt">Realistic Earth</span></li>
+            <li data-i18n="f4_l2">Цвета для «Стандарт», фото из галереи и анимации</li>
+            <li data-i18n="f4_l3">Скрытие разделов, бэкап, <span class="opt">RU / EN</span> (618 строк)</li>
+          </ul>
+          <div class="f-detail" data-i18n="f4_det">Настройки интерфейса можно сохранить в резервную копию и перенести, а язык переключается без перезапуска.</div>
+        </div>
+        <div class="f-cell" tabindex="0">
+          <div class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg></div>
+          <h3 data-i18n="f5_t">Диагностика и журнал</h3>
+          <p class="sub" data-i18n="f5_s">Что происходит в туннеле</p>
+          <ul>
+            <li data-i18n="f5_l1">Скорость, пинг и время сессии на экране и в шторке</li>
+            <li data-i18n="f5_l2">Карточка узлов (<span class="opt">отвечают N из M</span>) и история сбоев</li>
+            <li data-i18n="f5_l3">Журнал событий с фильтрами и экспортом</li>
+          </ul>
+          <div class="f-detail" data-i18n="f5_det">При выгрузке журнала токены сессии и ключи автоматически вырезаются, чтобы их нельзя было случайно слить.</div>
+        </div>
+        <div class="f-cell" tabindex="0">
+          <div class="f-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
+          <h3 data-i18n="f6_t">Аккаунт, бот и оплата</h3>
+          <p class="sub" data-i18n="f6_s">Общая подписка с Telegram</p>
+          <ul>
+            <li data-i18n="f6_l1">Вход через <span class="opt">Google</span> внутри приложения или email</li>
+            <li data-i18n="f6_l2">Telegram-бот для ключей, поддержки и рефералки</li>
+            <li data-i18n="f6_l3">Разовая оплата через <span class="opt">Cashera</span> без автосписаний</li>
+          </ul>
+          <div class="f-detail" data-i18n="f6_det">Аккаунт единый для Android-клиента и Telegram-бота: оплата в одном месте сразу открывает доступ в другом.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="plans">
+    <div class="wrap">
+      <div class="promo-banner">
+        <div>
+          <span class="kicker" data-i18n="p_k">Подписка и пробный день</span>
+          <h2 data-i18n="p_h">24 часа бесплатно, дальше — от 1.12 ₽/день</h2>
+          <p data-i18n="p_d">Бесплатный пул узлов работает всегда. А для максимальной скорости и мультиплатформы есть выделенные серверы — с честной разовой оплатой через Cashera.</p>
+          <div class="promo-ctas">
+            <a class="btn-white" href="https://t.me/NAUA_Security_Mirage_Bot" target="_blank" rel="noreferrer" data-i18n="p_b1">🤖 Открыть Telegram-бота</a>
+            <a class="btn-glass" href="https://github.com/Core-Dev-Support/naua-security-mirage-android#readme" target="_blank" rel="noreferrer" data-i18n="p_b2">Тарифы на GitHub</a>
+          </div>
+        </div>
+        <div class="perks-grid">
+          <div class="perk"><b data-i18n="pk1_t">🎁 Пробный день</b><span data-i18n="pk1_d">24 часа платных узлов без привязки банковской карты.</span></div>
+          <div class="perk"><b data-i18n="pk2_t">⚡ Без автосписаний</b><span data-i18n="pk2_d">30 дней — 50 ₽ · 3 мес. — 140 ₽ · 6 мес. — 250 ₽ · 1 год — 410 ₽.</span></div>
+          <div class="perk"><b data-i18n="pk3_t">📺 Все устройства</b><span data-i18n="pk3_d">Android, Windows/macOS (Happ, v2rayN), iOS (Happ, Streisand), TV.</span></div>
+          <div class="perk"><b data-i18n="pk4_t">🤝 Реферальные бонусы</b><span data-i18n="pk4_d">+2 дня за приглашённого друга и +10 дней за каждые 5 оплат.</span></div>
+          <div class="perk wide"><b data-i18n="pk5_t">🌍 Динамический каталог узлов</b><span data-i18n="pk5_d">Новые страны и протоколы появляются в приложении через app-config без переустановки APK.</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <span class="kicker" data-i18n="k_dl">Скачать</span>
+          <h2 data-i18n="h_dl">Официальные источники</h2>
+        </div>
+        <p class="sec-sub" data-i18n="s_dl">Устанавливайте APK только из официальных релизов — все сборки подписаны и проверяются SHA-256.</p>
+      </div>
+      <div class="dl-grid">
+        <a class="route-card main" href="https://github.com/Core-Dev-Support/naua-security-mirage-android/releases/latest" target="_blank" rel="noreferrer">
+          <div>
+            <h3 data-i18n="dl1_t">GitHub Releases</h3>
+            <div class="handle">v1.4.2.1 · arm64-v8a / armeabi-v7a</div>
+            <p style="margin:10px 0 0;font-size:14px;opacity:.9;" data-i18n="dl1_d">Основной источник APK: arm64-v8a (≈ 17 МБ), armeabi-v7a и Universal.</p>
+          </div>
+          <div class="go" data-i18n="dl1_go">Открыть релизы ↗</div>
+        </a>
+        <a class="route-card" href="https://t.me/News_And_Updates_Apps" target="_blank" rel="noreferrer">
+          <div>
+            <h3 data-i18n="dl2_t">Telegram-канал</h3>
+            <div class="handle">@News_And_Updates_Apps</div>
+            <p style="margin:10px 0 0;font-size:14px;color:var(--muted);" data-i18n="dl2_d">Анонсы обновлений, новые узлы и прямые новости проекта.</p>
+          </div>
+          <div class="go" data-i18n="dl2_go">Открыть канал ↗</div>
+        </a>
+        <a class="route-card" href="https://t.me/NAUA_Security_Mirage_Bot" target="_blank" rel="noreferrer">
+          <div>
+            <h3 data-i18n="dl3_t">Telegram-бот</h3>
+            <div class="handle">@NAUA_Security_Mirage_Bot</div>
+            <p style="margin:10px 0 0;font-size:14px;color:var(--muted);" data-i18n="dl3_d">Пробный день, оплата подписки, ссылки для ПК/iOS и поддержка.</p>
+          </div>
+          <div class="go" data-i18n="dl3_go">Запустить бота ↗</div>
+        </a>
+      </div>
+      <div class="warn-box" data-i18n="warn_html"><b>Проверка подлинности:</b> встроенный механизм обновления принимает APK только с совпадающей подписью v2/v3. Не скачивайте сборки со сторонних каталогов.</div>
+    </div>
+  </section>
+
+  <section id="community">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <span class="kicker" data-i18n="k_comm">Сообщество</span>
+          <h2 data-i18n="h_comm">Помощь, идеи и исходный код</h2>
+        </div>
+      </div>
+      <div class="comm-grid">
+        <a class="comm-card" href="https://t.me/News_And_Updates_Apps" target="_blank" rel="noreferrer">
+          <h3 data-i18n="c1_t">Telegram-канал</h3>
+          <p data-i18n="c1_d">Обновления, статус узлов и важные объявления.</p>
+        </a>
+        <a class="comm-card" href="https://github.com/Core-Dev-Support/naua-security-mirage-android/discussions" target="_blank" rel="noreferrer">
+          <h3 data-i18n="c2_t">GitHub Discussions</h3>
+          <p data-i18n="c2_d">Вопросы, голосование за новые страны и обсуждение идей.</p>
+        </a>
+        <a class="comm-card" href="https://github.com/Core-Dev-Support/naua-security-mirage-android" target="_blank" rel="noreferrer">
+          <h3 data-i18n="c3_t">Исходный код и аудит</h3>
+          <p data-i18n="c3_d">Полный код клиента, Edge-функций и SECURITY.md на GitHub.</p>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap foot-inner">
+      <span data-i18n="foot_note">© 2026 Core Dev Support · NAUA Security Mirage · Открытый код для аудита</span>
+      <div class="foot-links">
+        <a href="https://github.com/Core-Dev-Support/naua-security-mirage-android/blob/main/SECURITY.md" target="_blank" rel="noreferrer" data-i18n="foot_sec">Безопасность</a>
+        <a href="https://github.com/Core-Dev-Support/naua-security-mirage-android/blob/main/LICENSE" target="_blank" rel="noreferrer" data-i18n="foot_lic">Лицензия</a>
+        <a href="https://docs.google.com/document/d/1FrmDpGS3sC_kQYyv1feNO2G2XMQr_ZV4_GAS-Qm4y1I/edit?usp=sharing" target="_blank" rel="noreferrer" data-i18n="foot_priv">Приватность</a>
+        <a href="mailto:coredevsupport@gmail.com">coredevsupport@gmail.com</a>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script src="app.js?v=1.4.4"></script>
+</body>
+</html>
