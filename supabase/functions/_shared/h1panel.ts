@@ -10,6 +10,7 @@
 // servers from a phone doesn't require redeploying Edge Functions.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
+import { overrideVlessXhttpHost, resolveNodeHosts } from "./node-hosts.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -239,8 +240,14 @@ async function ensureClientCoversSubscription(
 ): Promise<H1Client> {
   if (!client.name) throw new Error("H1 panel returned a client without a name");
   if (!needsExtension(client, days, paidUntilMs)) return client;
+  const expiresAt = typeof client.expires_at === "number" ? client.expires_at * 1000 : 0;
+  const status = (client.status || "").toLowerCase();
+  const deltaDays =
+    status === "active" && expiresAt > Date.now()
+      ? Math.max(1, Math.ceil((paidUntilMs - expiresAt) / 86_400_000))
+      : days;
   try {
-    return await extendPanelClient(client.name, days, budget);
+    return await extendPanelClient(client.name, deltaDays, budget);
   } catch (error) {
     // A still-active client is better than a 502; an expired one will be
     // rejected by the link check below.
@@ -387,13 +394,16 @@ export async function h1EnsureNode(
     }
 
     const freshRecord = fresh as unknown as Record<string, unknown>;
-    const link = pickLink(freshRecord);
-    if (!link) continue;
-    const allLinks = collectLinks(freshRecord);
-    const uuid = link.replace(/^vless:\/\//, "").split("@")[0].split("?")[0].trim();
+    const rawLink = pickLink(freshRecord);
+    if (!rawLink) continue;
+    const rawAllLinks = collectLinks(freshRecord);
+    const uuid = rawLink.replace(/^vless:\/\//, "").split("@")[0].split("?")[0].trim();
     if (!UUID_PATTERN.test(uuid)) {
       throw new Error("The H1 panel link does not carry a usable client identifier");
     }
+    const hosts = await resolveNodeHosts();
+    const link = overrideVlessXhttpHost(rawLink, hosts.nlXhttpHost);
+    const allLinks = rawAllLinks.map((l) => overrideVlessXhttpHost(l, hosts.nlXhttpHost));
     return {
       link,
       links: allLinks,

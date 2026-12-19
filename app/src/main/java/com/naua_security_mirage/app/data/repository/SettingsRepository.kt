@@ -22,8 +22,14 @@ class SettingsRepository(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_ANONYMOUS_TELEMETRY, value).apply()
 
     var themePreset: String
-        get() = prefs.getString(KEY_THEME_PRESET, THEME_NEW_YEAR) ?: THEME_NEW_YEAR
-        set(value) = prefs.edit().putString(KEY_THEME_PRESET, value).apply()
+        get() {
+            val raw = prefs.getString(KEY_THEME_PRESET, THEME_NEW_YEAR) ?: THEME_NEW_YEAR
+            return if (raw == THEME_LIGHT) THEME_DARK else raw
+        }
+        set(value) {
+            val normalized = if (value == THEME_LIGHT) THEME_DARK else value
+            prefs.edit().putString(KEY_THEME_PRESET, normalized).apply()
+        }
 
     var uiStyle: String
         get() = UI_STYLE_CLASSIC

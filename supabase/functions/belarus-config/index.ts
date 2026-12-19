@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
 import { allowRequest, clientIp, timingSafeEqual, verifyTelegramToken } from "../_shared/security.ts";
+import { overrideVlessXhttpHost, resolveNodeHosts } from "../_shared/node-hosts.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -232,8 +233,14 @@ async function ensureClientCoversSubscription(
 ): Promise<H1Client> {
   if (!client.name) throw new Error("H1Cloud returned a client without a name");
   if (!needsExtension(client, days, paidUntilMs)) return client;
+  const expiresAt = typeof client.expires_at === "number" ? client.expires_at * 1000 : 0;
+  const status = (client.status || "").toLowerCase();
+  const deltaDays =
+    status === "active" && expiresAt > Date.now()
+      ? Math.max(1, Math.ceil((paidUntilMs - expiresAt) / 86_400_000))
+      : days;
   try {
-    return await extendPanelClient(token, client.name, days, budget);
+    return await extendPanelClient(token, client.name, deltaDays, budget);
   } catch (error) {
     // If the panel cannot extend the client, a still-active client is better
     // than a 502. An expired one will be rejected by findLink below.
@@ -530,10 +537,12 @@ serve(async (req) => {
       throw new Error("The H1Cloud client carries no VLESS link yet");
     }
 
-    const namedLinks = (resolved.links && resolved.links.length > 0 ? resolved.links : [resolved.link])
-      .map(nameTurkeyLink);
+    const hosts = await resolveNodeHosts();
+    const rawLinks = (resolved.links && resolved.links.length > 0 ? resolved.links : [resolved.link])
+      .map((l) => overrideVlessXhttpHost(l, hosts.trXhttpHost));
+    const namedLinks = rawLinks.map(nameTurkeyLink);
 
-    let chosenKey = namedLinks[0] || nameTurkeyLink(resolved.link);
+    let chosenKey = namedLinks[0] || nameTurkeyLink(overrideVlessXhttpHost(resolved.link, hosts.trXhttpHost));
     if (requestedProto === "hysteria2" || requestedProto === "hy2") {
       const hy = namedLinks.find((l) => l.startsWith("hysteria2://") || l.startsWith("hy2://"));
       if (hy) chosenKey = hy;

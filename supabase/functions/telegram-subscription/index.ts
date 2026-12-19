@@ -36,6 +36,7 @@ const CONNECT_PAGE_URL = Deno.env.get("CONNECT_PAGE_URL") ||
 // Названия узлов. Одно место, чтобы в клиенте не было служебных имён
 // панелей вроде «mrge_<почта>_<хэш>».
 import { h1EnsureNode } from "../_shared/h1panel.ts";
+import { overrideVlessXhttpHost, resolveNodeHosts } from "../_shared/node-hosts.ts";
 
 type PaidNodeConfig = {
   id: string;
@@ -680,6 +681,7 @@ serve(async (req) => {
       }),
     );
 
+    const nodeHosts = await resolveNodeHosts();
     const links: string[] = [];
     const nodes: Record<string, unknown>[] = [];
     for (const { node, result } of paidNodes) {
@@ -700,11 +702,18 @@ serve(async (req) => {
       const rawLinks = (resolved.links && resolved.links.length > 0)
         ? resolved.links
         : [resolved.link];
+      const targetHost =
+        node.kind === "france" || node.id === "premium_france"
+          ? nodeHosts.nlXhttpHost
+          : (node.kind === "turkey" || node.kind === "belarus" || node.id === "premium_belarus")
+          ? nodeHosts.trXhttpHost
+          : "";
 
       for (const rawLink of rawLinks) {
         if (!rawLink || !isAllowedProtocol(rawLink)) continue;
-        const label = formatNodeLabel(node, rawLink);
-        links.push(withNodeName(rawLink, label));
+        const effectiveLink = targetHost ? overrideVlessXhttpHost(rawLink, targetHost) : rawLink;
+        const label = formatNodeLabel(node, effectiveLink);
+        links.push(withNodeName(effectiveLink, label));
         nodes.push({ host: node.id, label, uuid: resolved.uuid });
       }
     }

@@ -1872,7 +1872,6 @@
                     android:layout_width="0dp"
                     android:layout_height="46dp"
                     android:layout_weight="1"
-                    android:layout_marginEnd="8dp"
                     android:background="?attr/mirageChipBg"
                     android:clickable="true"
                     android:focusable="true"
@@ -1884,28 +1883,6 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/theme_dark"
-                        android:textColor="@color/ink"
-                        android:textSize="13.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/chipThemeLight"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_weight="1"
-                    android:layout_marginStart="8dp"
-                    android:background="?attr/mirageChipBg"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/tvThemeLight"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/theme_light"
                         android:textColor="@color/ink"
                         android:textSize="13.5sp"
                         android:textStyle="bold" />

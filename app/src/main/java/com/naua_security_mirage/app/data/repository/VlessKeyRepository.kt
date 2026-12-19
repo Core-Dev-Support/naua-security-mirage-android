@@ -7,6 +7,7 @@ import android.util.Log
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.naua_security_mirage.app.data.model.VlessServer
+import com.naua_security_mirage.app.data.supabase.forSupabase
 import com.naua_security_mirage.app.util.AppLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -27,6 +28,15 @@ class VlessKeyRepository(
     private val context: Context,
     private val deviceIdRepository: DeviceIdRepository
 ) {
+
+    private val supabaseHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .forSupabase()
+            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
+            .connectTimeout(2500, TimeUnit.MILLISECONDS)
+            .readTimeout(6000, TimeUnit.MILLISECONDS)
+            .build()
+    }
 
     private val httpClient = OkHttpClient.Builder()
         .dns(object : Dns {
@@ -115,13 +125,18 @@ class VlessKeyRepository(
                 TAG,
                 "Список бесплатных узлов из кэша, возраст ${cacheAgeMinutes()} мин, панель не опрашивается"
             )
-            return@withContext freshFromCache.take(3)
+            return@withContext freshFromCache.take(MAX_FREE_SERVERS)
         }
 
         val deviceId = deviceIdRepository.getOrCreateDeviceId()
 
+        // 1. Основной путь: серверная функция Supabase (приоритизирует Нидерланды и позволяет
+        // менять/добавлять бесплатные локации без пересборки приложения).
+        fetchFromServerFunction(deviceId, servers)
+
+        // 2. Резервный путь: прямой запрос к старому API, если функция недоступна.
         var definitiveEmpty = false
-        repeat(2) { attempt ->
+        repeat(if (servers.isEmpty()) 2 else 0) { attempt ->
             if (servers.isNotEmpty() || definitiveEmpty) return@repeat
             kotlinx.coroutines.withTimeoutOrNull(4500L) {
             try {
@@ -189,7 +204,7 @@ class VlessKeyRepository(
             AppLogger.w(TAG, "Панель не вернула ни одного узла, встроенных запасных узлов больше нет")
         }
 
-        val result = servers.take(3)
+        val result = servers.take(MAX_FREE_SERVERS)
         result.forEach { server ->
             AppLogger.i(
                 TAG,
@@ -290,7 +305,7 @@ class VlessKeyRepository(
 
             val parsedServer = VlessServer(
                 id = tag,
-                tag = "Mirage Server #${servers.size + 1}",
+                tag = inferFreeNodeLabel(tag, address, servers.size + 1),
                 address = address,
                 port = port,
                 uuid = uuid,
@@ -369,6 +384,71 @@ class VlessKeyRepository(
         return (now - file.lastModified()) / 60_000L
     }
 
+    private suspend fun fetchFromServerFunction(
+        deviceId: String,
+        servers: MutableList<VlessServer>
+    ): Boolean {
+        val baseUrl = com.naua_security_mirage.app.data.supabase.SupabaseConfig.SUPABASE_URL.trimEnd('/')
+        val anonKey = com.naua_security_mirage.app.data.supabase.SupabaseConfig.SUPABASE_ANON_KEY
+        if (baseUrl.isBlank()) return false
+        return kotlinx.coroutines.withTimeoutOrNull(6500L) {
+            try {
+                val encodedId = java.net.URLEncoder.encode(deviceId, "UTF-8")
+                val reqBuilder = Request.Builder()
+                    .url("$baseUrl/functions/v1/free-servers?device_id=$encodedId")
+                    .get()
+                if (anonKey.isNotBlank()) {
+                    reqBuilder.header("apikey", anonKey)
+                }
+                supabaseHttpClient.newCall(reqBuilder.build()).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val respBody = response.body?.string()
+                        if (!respBody.isNullOrEmpty()) {
+                            val root = JsonParser.parseString(respBody).asJsonObject
+                            val responseConfig = root.getAsJsonObject("config") ?: root
+                            val sharedUserId = extractUuid(root.get("v2rayKey")?.asString)
+                            val before = servers.size
+                            parseOutbounds(responseConfig, servers, sharedUserId)
+                            if (servers.size > before) {
+                                lastFetchPanelReachable = true
+                                cacheLiveConfig(respBody)
+                                AppLogger.i(TAG, "Free server-fn: разобрано узлов: ${servers.size - before}")
+                                return@withTimeoutOrNull true
+                            }
+                        }
+                    } else {
+                        AppLogger.w(TAG, "Free server-fn: код ${response.code}")
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Free server-fn failed, falling back: ${e.message}")
+            }
+            false
+        } ?: false
+    }
+
+    private fun inferFreeNodeLabel(rawTag: String, address: String, fallbackIndex: Int): String {
+        val trimmed = rawTag.trim()
+        // Если сервер уже прислал понятную подпись со страной/флагом — сохраняем её.
+        if (trimmed.isNotEmpty() && !trimmed.startsWith("[") && !trimmed.startsWith("Mirage Server", true)) {
+            return trimmed
+        }
+        val hay = "$trimmed $address".lowercase()
+        return when {
+            Regex("""(?:^|[-_.\s])nl(?:[-_.\s\d]|$)|nether|amster|нидерланд""").containsMatchIn(hay) -> "🇳🇱 Нидерланды"
+            Regex("""(?:^|[-_.\s])de(?:[-_.\s\d]|$)|german|frankfurt|германи""").containsMatchIn(hay) -> "🇩🇪 Германия"
+            Regex("""(?:^|[-_.\s])fi(?:[-_.\s\d]|$)|finland|helsinki|финлянд""").containsMatchIn(hay) -> "🇫🇮 Финляндия"
+            Regex("""(?:^|[-_.\s])fr(?:[-_.\s\d]|$)|france|paris|франци""").containsMatchIn(hay) -> "🇫🇷 Франция"
+            Regex("""(?:^|[-_.\s])pl(?:[-_.\s\d]|$)|poland|warsaw|польш""").containsMatchIn(hay) -> "🇵🇱 Польша"
+            Regex("""(?:^|[-_.\s])(gb|uk)(?:[-_.\s\d]|$)|london|britain|великобрит""").containsMatchIn(hay) -> "🇬🇧 Великобритания"
+            Regex("""(?:^|[-_.\s])ch(?:[-_.\s\d]|$)|swiss|zurich|швейцар""").containsMatchIn(hay) -> "🇨🇭 Швейцария"
+            Regex("""(?:^|[-_.\s])se(?:[-_.\s\d]|$)|sweden|stockholm|швеци""").containsMatchIn(hay) -> "🇸🇪 Швеция"
+            Regex("""(?:^|[-_.\s])tr(?:[-_.\s\d]|$)|turkey|istanbul|турци""").containsMatchIn(hay) -> "🇹🇷 Турция"
+            Regex("""(?:^|[-_.\s])us(?:[-_.\s\d]|$)|america|usa|сша|-x\d+\.""").containsMatchIn(hay) -> "🇺🇸 США"
+            else -> "Mirage Server #$fallbackIndex"
+        }
+    }
+
     private fun extractUuid(value: String?): String? {
         if (value.isNullOrBlank()) return null
         val trimmed = value.trim()
@@ -382,6 +462,7 @@ class VlessKeyRepository(
         private const val MAX_CACHE_CHARS = 256 * 1024
         private const val CACHE_AGE_MS = 10 * 60 * 1000L
         private const val CACHE_STALE_MS = 24 * 60 * 60 * 1000L
+        private const val MAX_FREE_SERVERS = 6
 
         private val BASE_SEED = byteArrayOf(
             0x3E.toByte(), 0x71.toByte(), 0x95.toByte(), 0x2A.toByte(), 0x5D.toByte(), 0x8B.toByte(), 0x47.toByte(), 0x1C.toByte(),

@@ -1023,15 +1023,20 @@ class MainActivity : AppCompatActivity() {
 
         val rows = mutableListOf<Pair<String?, String>>()
         rows.add(null to getString(R.string.free_server_auto))
+        val tagCounts = servers.groupingBy { it.tag }.eachCount()
+        val tagSeen = mutableMapOf<String, Int>()
         servers.forEachIndexed { index, server ->
             val ping = if (server.pingMs in 1..9998) {
                 getString(R.string.picker_ping_format, server.pingMs.toInt())
             } else {
                 getString(R.string.ping_timeout)
             }
+            val baseName = server.tag.ifBlank { getString(R.string.free_server_node_format, index + 1) }
+            val seen = (tagSeen[baseName] ?: 0) + 1
+            tagSeen[baseName] = seen
+            val displayName = if ((tagCounts[server.tag] ?: 1) > 1) "$baseName #$seen" else baseName
             rows.add(
-                freeNodeKeyOf(server) to
-                        "${getString(R.string.free_server_node_format, index + 1)} · $ping"
+                freeNodeKeyOf(server) to "$displayName · $ping"
             )
         }
 
@@ -1123,6 +1128,13 @@ class MainActivity : AppCompatActivity() {
                 settingsRepository.selectedServerPlan = SettingsRepository.PLAN_FREE
                 animateServerPlanSwitch(isPaid = false)
                 handleServerPlanChanged()
+            } else {
+                AnimationHelper.bounceClick(
+                    binding.containerServerPlan.btnPlanFree,
+                    minScale = 0.94f,
+                    durationMs = 140
+                )
+                showFreeServerPicker()
             }
         }
 
@@ -1301,11 +1313,13 @@ class MainActivity : AppCompatActivity() {
                 ContextCompat.getDrawable(this, R.drawable.bg_pill_active)
             binding.containerServerPlan.btnPlanFree.background = ColorDrawable(Color.TRANSPARENT)
             binding.containerServerPlan.btnPlanFree.setTextColor(inactiveText)
+            binding.containerServerPlan.btnPlanFree.text = getString(R.string.plan_free)
         } else {
             binding.containerServerPlan.btnPlanFranceGroup.background = ColorDrawable(Color.TRANSPARENT)
             binding.containerServerPlan.btnPlanFree.background =
                 ContextCompat.getDrawable(this, R.drawable.bg_pill_active)
             binding.containerServerPlan.btnPlanFree.setTextColor(Color.WHITE)
+            binding.containerServerPlan.btnPlanFree.text = "${getString(R.string.plan_free)} ▾"
         }
         updateHintCardVisibility(isPaid = isPaid, animated = false)
         updateProtocolSelectorUI()
@@ -5273,7 +5287,7 @@ class MainActivity : AppCompatActivity() {
             }
             chip.setOnClickListener {
                 AnimationHelper.bounceClick(chip, minScale = 0.95f, durationMs = 120)
-                if (id == "dark") binding.chipThemeDark.performClick() else binding.chipThemeLight.performClick()
+                if (id == "dark") binding.chipThemeDark.performClick() else chipThemeNewYear.performClick()
                 syncAuroraThemeRow()
             }
             seg.addView(chip, LinearLayout.LayoutParams(
@@ -5283,7 +5297,7 @@ class MainActivity : AppCompatActivity() {
             chip.tag = id
         }
         themeChip("dark", R.string.theme_dark)
-        themeChip("light", R.string.theme_light)
+        themeChip("new_year", R.string.theme_new_year)
         row.addView(seg, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -5295,10 +5309,10 @@ class MainActivity : AppCompatActivity() {
         val row = (auroraSettingsScreen as? ViewGroup)
             ?.findViewWithTag<ViewGroup>("au_theme_row") ?: return
         val seg = row.getChildAt(1) as? LinearLayout ?: return
-        val isLight = settingsRepository.themePreset == SettingsRepository.THEME_LIGHT
+        val isNewYear = settingsRepository.themePreset == SettingsRepository.THEME_NEW_YEAR
         for (i in 0 until seg.childCount) {
             val chip = seg.getChildAt(i) as? TextView ?: continue
-            val selected = (chip.tag == "dark" && !isLight) || (chip.tag == "light" && isLight)
+            val selected = (chip.tag == "dark" && !isNewYear) || (chip.tag == "new_year" && isNewYear)
             chip.setTextColor(
                 ContextCompat.getColor(
                     this,
@@ -6292,7 +6306,6 @@ class MainActivity : AppCompatActivity() {
         val isGlassStyle = false
         val themeChipAlpha = 1f
         binding.chipThemeDark.alpha = themeChipAlpha
-        binding.chipThemeLight.alpha = themeChipAlpha
         chipThemeNewYear.alpha = themeChipAlpha
 
         binding.btnBackFromAppearance.setOnClickListener {
@@ -6308,27 +6321,6 @@ class MainActivity : AppCompatActivity() {
             }
             AnimationHelper.bounceClick(binding.chipThemeDark, minScale = 0.93f, durationMs = 180)
             settingsRepository.themePreset = SettingsRepository.THEME_DARK
-            settingsRepository.customBgColor = 0
-            val path = settingsRepository.customBgImagePath
-            if (path != null) {
-                try { File(path).delete() } catch (_: Exception) {}
-                settingsRepository.customBgImagePath = null
-            }
-            settingsRepository.customConnectBtnColor = 0
-            settingsRepository.customActionBtnColor = 0
-            settingsRepository.customTextColor = 0
-            settingsRepository.customSwitchColor = 0
-            applyCurrentAppearance()
-            setupAppearanceUI()
-        }
-
-        binding.chipThemeLight.setOnClickListener {
-            if (settingsRepository.uiStyle == SettingsRepository.UI_STYLE_GLASS) {
-                Toast.makeText(this, R.string.ui_style_theme_note, Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            AnimationHelper.bounceClick(binding.chipThemeLight, minScale = 0.93f, durationMs = 180)
-            settingsRepository.themePreset = SettingsRepository.THEME_LIGHT
             settingsRepository.customBgColor = 0
             val path = settingsRepository.customBgImagePath
             if (path != null) {
@@ -9361,15 +9353,6 @@ class MainActivity : AppCompatActivity() {
         }
         binding.chipThemeDark.background = darkDrawable
         binding.tvThemeDark.setTextColor(if (isDark) activeStrokeColor else inactiveTextColor)
-
-        val lightDrawable = GradientDrawable().apply {
-            cornerRadius = 14f * density
-            val bg = if (isLight) ColorUtils.setAlphaComponent(activeStrokeColor, 38) else chipBaseColor
-            setColor(bg)
-            setStroke((if (isLight) 2.5f * density else 1f * density).toInt(), if (isLight) activeStrokeColor else inactiveStrokeColor)
-        }
-        binding.chipThemeLight.background = lightDrawable
-        binding.tvThemeLight.setTextColor(if (isLight) activeStrokeColor else inactiveTextColor)
 
         val newYearAccent = if (customAccent != 0) customAccent else Color.parseColor("#F4B942")
         val newYearDrawable = GradientDrawable(
