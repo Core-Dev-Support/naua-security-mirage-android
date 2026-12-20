@@ -191,7 +191,11 @@ data class VlessServer(
                 val fp = params["fp"] ?: "chrome"
                 val sni = params["sni"] ?: params["host"] ?: ""
                 val sid = params["sid"] ?: ""
-                val spx = params["spx"] ?: params["path"] ?: "/"
+                val spx = if (network.equals("xhttp", ignoreCase = true)) {
+                    params["path"] ?: params["spx"] ?: "/"
+                } else {
+                    params["spx"] ?: params["path"] ?: "/"
+                }
                 val flow = params["flow"] ?: ""
                 val mode = params["mode"] ?: "none"
 
