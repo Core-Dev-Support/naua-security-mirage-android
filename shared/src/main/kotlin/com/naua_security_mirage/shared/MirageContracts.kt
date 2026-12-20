@@ -110,7 +110,7 @@ data class MirageActions(
     val onSelectDns: (String) -> Unit = {},
     val onSaveCustomDns: (String) -> Unit = {},
     val onAddWebsite: (String) -> Unit = {},
-    val onToggleWebsite: (String, Boolean) -> Unit = {},
+    val onToggleWebsite: (String, Boolean) -> Unit = { _, _ -> },
     val onRemoveWebsite: (String) -> Unit = {},
     val onClearLogs: () -> Unit = {},
     val onCopyLogs: () -> Unit = {},
