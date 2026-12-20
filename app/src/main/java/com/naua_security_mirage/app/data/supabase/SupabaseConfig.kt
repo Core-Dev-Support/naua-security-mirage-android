@@ -16,96 +16,7 @@ import java.util.concurrent.TimeUnit
  * сетях часто не отвечает. Ходим по HTTP/1.1; при отказе системного
  * резолвера пробуем DoH.
  */
-fun OkHttpClient.Builder.forSupabase(): OkHttpClient.Builder =
-    protocols(listOf(Protocol.HTTP_1_1))
-        .dns(supabaseDns)
-        // Оператор молча убивает простаивающие NAT-сессии, и повторное
-        // использование такого соединения висит до таймаута.
-        .connectionPool(okhttp3.ConnectionPool(0, 1, TimeUnit.SECONDS))
-        .addInterceptor { chain ->
-            // Один из адресов Cloudflare иногда молчит до таймаута.
-            // Повторяем только чтение: POST-refresh нельзя дублировать.
-            try {
-                chain.proceed(chain.request())
-            } catch (e: java.io.IOException) {
-                val retryable = e is java.net.SocketTimeoutException || e is java.net.ConnectException
-                if (retryable && chain.request().method == "GET") {
-                    chain.proceed(chain.request())
-                } else {
-                    throw e
-                }
-            }
-        }
-
-private const val SUPABASE_FALLBACK_HOST = "orwwaptbxmwxvfwfqavc.supabase.co"
-
-private val fallbackAddresses: List<InetAddress> by lazy {
-    // shortcut: запасные IP Supabase могут смениться; обновить при смене проекта.
-    listOf("8.47.69.8", "8.6.112.8").map { InetAddress.getByName(it) }
-}
-
-private val dohClient: OkHttpClient by lazy {
-    OkHttpClient.Builder()
-        .connectTimeout(2, TimeUnit.SECONDS)
-        .readTimeout(2, TimeUnit.SECONDS)
-        .build()
-}
-
-private val dohProviders: List<Dns> by lazy {
-    listOf(
-        // Google DoH первым: Cloudflare DoH блокируется ТСПУ на домашних Wi-Fi в РФ,
-        // что приводило к 5-секундному зависанию до фоллбэка на Google.
-        DnsOverHttps.Builder()
-            .client(dohClient)
-            .url("https://dns.google/dns-query".toHttpUrl())
-            .bootstrapDnsHosts(
-                InetAddress.getByName("8.8.8.8"),
-                InetAddress.getByName("8.8.4.4")
-            )
-            .build(),
-        DnsOverHttps.Builder()
-            .client(dohClient)
-            .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
-            .bootstrapDnsHosts(
-                InetAddress.getByName("1.1.1.1"),
-                InetAddress.getByName("1.0.0.1")
-            )
-            .build()
-    )
-}
-
-private val supabaseDns: Dns by lazy {
-    object : Dns {
-        private val nextAddress = java.util.concurrent.atomic.AtomicInteger()
-
-        override fun lookup(hostname: String): List<InetAddress> {
-            // Для Supabase сразу берём проверенные A-записи: системный DNS
-            // оператора может вернуть недоступный адрес, а не только NXDOMAIN.
-            // Порядок чередуем, чтобы повтор запроса шёл на другой адрес.
-            if (hostname == SUPABASE_FALLBACK_HOST) {
-                val shift = nextAddress.getAndIncrement() % fallbackAddresses.size
-                return fallbackAddresses.drop(shift) + fallbackAddresses.take(shift)
-            }
-            try {
-                val system = Dns.SYSTEM.lookup(hostname)
-                if (system.isNotEmpty()) {
-                    return system.sortedBy { if (it is java.net.Inet4Address) 0 else 1 }
-                }
-            } catch (_: Exception) {
-            }
-            for (provider in dohProviders) {
-                try {
-                    val addresses = provider.lookup(hostname)
-                    if (addresses.isNotEmpty()) {
-                        return addresses.sortedBy { if (it is java.net.Inet4Address) 0 else 1 }
-                    }
-                } catch (_: Exception) {
-                }
-            }
-            throw java.net.UnknownHostException(hostname)
-        }
-    }
-}
+fun OkHttpClient.Builder.forSupabase(): OkHttpClient.Builder = forMirageSupabase()
 
 object SupabaseConfig {
     val SUPABASE_URL: String get() = BuildConfig.SUPABASE_URL
@@ -126,21 +37,7 @@ object SupabaseConfig {
         return SUPABASE_ANON_KEY
     }
 
-    // Системный DNS оператора часто отдаёт заглушку вместо заблокированного
-    // домена узла; туннель резолвит его через DoH, поэтому и проверка
-    // задержки должна идти тем же путём.
-    fun resolveHostDoh(host: String): List<InetAddress> {
-        for (provider in dohProviders) {
-            try {
-                val addresses = provider.lookup(host)
-                if (addresses.isNotEmpty()) {
-                    return addresses.sortedBy { if (it is java.net.Inet4Address) 0 else 1 }
-                }
-            } catch (_: Exception) {
-            }
-        }
-        return emptyList()
-    }
+    fun resolveHostDoh(host: String): List<InetAddress> = MirageSupabaseDns.resolveHostDoh(host)
 
     val FRANCE_HOST: String get() = BuildConfig.FRANCE_HOST
     val FRANCE_PORT: Int get() = if (BuildConfig.FRANCE_PORT > 0) BuildConfig.FRANCE_PORT else 443

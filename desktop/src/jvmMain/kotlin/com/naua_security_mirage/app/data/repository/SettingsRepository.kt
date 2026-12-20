@@ -61,7 +61,8 @@ class SettingsRepository {
         var isEmailMasked: Boolean = false,
         var areAnimationsEnabled: Boolean = true,
         var hiddenSections: MutableSet<String> = mutableSetOf(),
-        var preferredFreeNodeKey: String? = null
+        var preferredFreeNodeKey: String? = null,
+        var nodeProtocols: MutableMap<String, String> = mutableMapOf()
     )
 
     fun setAutoStartOnBoot(enabled: Boolean) {
@@ -119,8 +120,8 @@ class SettingsRepository {
         set(value) { state.isAnonymousTelemetryEnabled = value; save() }
 
     var themePreset: String
-        get() = state.themePreset
-        set(value) { state.themePreset = value; save() }
+        get() = if (state.themePreset == THEME_LIGHT) THEME_DARK else state.themePreset
+        set(value) { state.themePreset = if (value == THEME_LIGHT) THEME_DARK else value; save() }
 
     var customBgColor: Int
         get() = state.customBgColor
@@ -331,16 +332,31 @@ class SettingsRepository {
         save()
     }
 
+    fun getProtocolForNode(nodeId: String, defaultProtocol: String = PROTOCOL_AUTO): String {
+        val raw = state.nodeProtocols[nodeId] ?: defaultProtocol
+        return if (raw == "vless") PROTOCOL_AUTO else raw
+    }
+
+    fun setProtocolForNode(nodeId: String, protocol: String) {
+        state.nodeProtocols[nodeId] = protocol
+        save()
+    }
+
     companion object {
         const val PLAN_FREE = "free"
         const val PLAN_PREMIUM_FRANCE = "premium_france"
         const val PLAN_PREMIUM_BELARUS = "premium_belarus"
+
+        const val PROTOCOL_AUTO = "auto"
+        const val PROTOCOL_XHTTP = "xhttp"
+        const val PROTOCOL_HYSTERIA2 = "hysteria2"
 
         const val LANG_RU = "ru"
         const val LANG_EN = "en"
 
         const val THEME_DARK = "dark"
         const val THEME_LIGHT = "light"
+        const val THEME_NEW_YEAR = "new_year"
         const val THEME_AMOLED = "amoled"
         const val THEME_CUSTOM = "custom"
 

@@ -69,7 +69,7 @@
         </provider>
 
         <activity
-            android:name=".ui.MainActivity"
+            android:name=".ui.UnifiedMirageActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
@@ -97,6 +97,13 @@
                     android:path="/success" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" />
 
         <service
             android:name=".push.MirageMessagingService"

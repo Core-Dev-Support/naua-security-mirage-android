@@ -8,9 +8,10 @@ plugins {
 }
 
 group = "com.naua_security_mirage.app"
-version = "1.4.0"
+version = "1.4.3"
 
 dependencies {
+    implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.compose.material:material:1.12.2")
     implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
@@ -101,7 +102,7 @@ kotlin {
     jvmToolchain(17)
     sourceSets {
         main {
-            kotlin.srcDirs("src/jvmMain/kotlin")
+            kotlin.srcDirs("src/jvmMain/kotlin", "../shared-ui/src/main/kotlin")
             resources.srcDirs("src/jvmMain/resources", generateMirageConfig)
         }
     }
@@ -113,7 +114,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi, org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe)
             packageName = "NAUASecurityMirage"
-            packageVersion = "1.4.0"
+            packageVersion = "1.4.3"
             description = "NAUA Security Mirage PC VPN Client"
             copyright = "© 2026 Core Dev Support"
             includeAllModules = true
