@@ -298,9 +298,9 @@ class MainActivity : AppCompatActivity() {
         handleUpdateIntent(intent)
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent?.action == ACTION_QUICK_CONNECT &&
+        if (intent.action == ACTION_QUICK_CONNECT &&
             com.naua_security_mirage.app.util.OneTimeToken.consume(
                 intent.getStringExtra(EXTRA_QUICK_CONNECT_TOKEN)
             )
