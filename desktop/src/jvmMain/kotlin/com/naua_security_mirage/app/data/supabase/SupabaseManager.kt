@@ -480,7 +480,7 @@ class SupabaseManager {
     suspend fun ensurePaidNodeKey(node: PaidNode): String? {
         return when (node.kind) {
             PaidNode.Kind.FRANCE -> ensureFranceVlessKey()
-            PaidNode.Kind.BELARUS -> ensureBelarusVlessKey()
+            PaidNode.Kind.BELARUS, PaidNode.Kind.TURKEY -> ensureBelarusVlessKey()
             PaidNode.Kind.VLESS -> {
                 val cached = dynamicKeysCache[node.id]
                 if (!cached.isNullOrBlank()) return cached
