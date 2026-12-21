@@ -73,6 +73,7 @@ class SupabaseManager {
         .build()
 
     private val dynamicKeysCache = mutableMapOf<String, String>()
+    private val dynamicLinksCache = mutableMapOf<String, List<String>>()
 
     val client: SupabaseClient = createSupabaseClient(
         supabaseUrl = SupabaseConfig.SUPABASE_URL.ifBlank { "https://placeholder.supabase.co" },
@@ -477,6 +478,18 @@ class SupabaseManager {
         return@withContext null
     }
 
+    suspend fun ensurePaidNodeLinks(node: PaidNode): List<String> {
+        if (node.kind != PaidNode.Kind.VLESS) {
+            val k = ensurePaidNodeKey(node)
+            return if (!k.isNullOrBlank()) listOf(k) else emptyList()
+        }
+        val cached = dynamicLinksCache[node.id]
+        if (!cached.isNullOrEmpty()) return cached
+        val key = ensurePaidNodeKey(node)
+        return dynamicLinksCache[node.id]
+            ?: if (!key.isNullOrBlank()) listOf(key) else emptyList()
+    }
+
     suspend fun ensurePaidNodeKey(node: PaidNode): String? {
         return when (node.kind) {
             PaidNode.Kind.FRANCE -> ensureFranceVlessKey()
@@ -496,9 +509,16 @@ class SupabaseManager {
                         if (response.isSuccessful) {
                             val body = response.body?.string().orEmpty()
                             val json = gson.fromJson(body, JsonObject::class.java)
-                            val key = json?.get("vlessKey")?.asString
+                            val rawLinks = mutableListOf<String>()
+                            json?.getAsJsonArray("links")?.forEach { elem ->
+                                val s = if (elem.isJsonPrimitive) elem.asString else null
+                                if (!s.isNullOrBlank()) rawLinks.add(s)
+                            }
+                            val key = json?.get("vlessKey")?.asString?.takeIf { it.isNotBlank() }
+                                ?: rawLinks.firstOrNull()
                             if (!key.isNullOrBlank()) {
                                 dynamicKeysCache[node.id] = key
+                                dynamicLinksCache[node.id] = if (rawLinks.isNotEmpty()) rawLinks else listOf(key)
                                 return key
                             }
                         }

@@ -87,6 +87,7 @@ class SupabaseManager private constructor() {
         private const val KEY_SUB_BELARUS_VLESS_KEY = "sub_belarus_vless_key"
         private const val KEY_SUB_BELARUS_CLIENT_UUID = "sub_belarus_client_uuid"
         private const val KEY_SUB_NODE_PREFIX = "sub_node_vless_"
+        private const val KEY_SUB_NODE_LINKS_PREFIX = "sub_node_vless_links_"
 
         private const val KEY_OAUTH_STATE = "oauth_state_pending"
 
@@ -1823,6 +1824,28 @@ class SupabaseManager private constructor() {
         }
     }
 
+    fun getNodeLinks(nodeId: String): List<String> {
+        if (_currentUser.value == null) return emptyList()
+        if (nodeId.isBlank()) return emptyList()
+        val saved = prefs?.getString(nodeLinksCacheKey(nodeId), null)
+        if (!saved.isNullOrBlank()) {
+            try {
+                val arr = gson.fromJson(saved, Array<String>::class.java)
+                val valid = arr?.filter {
+                    it.startsWith("vless://") || it.startsWith("hysteria2://") || it.startsWith("hy2://") || it.startsWith("trojan://")
+                }.orEmpty()
+                if (valid.isNotEmpty()) return valid
+            } catch (_: Throwable) {}
+        }
+        val single = getNodeVlessKey(nodeId)
+        return if (!single.isNullOrBlank()) listOf(single) else emptyList()
+    }
+
+    private fun persistNodeLinks(nodeId: String, links: List<String>) {
+        if (nodeId.isBlank()) return
+        prefs?.edit()?.putString(nodeLinksCacheKey(nodeId), gson.toJson(links))?.apply()
+    }
+
     /**
      * Issues (or refreshes) a key for a generic VLESS node by calling the edge
      * function named in its `config_function`.
@@ -1849,14 +1872,16 @@ class SupabaseManager private constructor() {
                 AppLogger.i(TAG, "Принудительное обновление ключа узла ${node.id}")
             }
 
-            val key = fetchNodeConfig(node.configFunction)
-            if (!key.isNullOrBlank()) {
+            val result = fetchNodeConfig(node.configFunction)
+            if (result != null && result.vlessKey.isNotBlank()) {
                 prefs?.edit()
-                    ?.putString(nodeCacheKey(node.id), key)
+                    ?.putString(nodeCacheKey(node.id), result.vlessKey)
                     ?.apply()
+                val effectiveLinks = if (result.links.isNotEmpty()) result.links else listOf(result.vlessKey)
+                persistNodeLinks(node.id, effectiveLinks)
                 markConfirmedAt()
-                AppLogger.i(TAG, "Ключ узла ${node.id} выдан ${node.configFunction}")
-                return@withContext key
+                AppLogger.i(TAG, "Ключ узла ${node.id} выдан ${node.configFunction} (ссылок: ${effectiveLinks.size})")
+                return@withContext result.vlessKey
             }
 
             if (_currentUser.value == null) {
@@ -1876,7 +1901,15 @@ class SupabaseManager private constructor() {
     private fun nodeCacheKey(nodeId: String): String =
         KEY_SUB_NODE_PREFIX + nodeId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
 
-    private suspend fun fetchNodeConfig(configFunction: String): String? =
+    private fun nodeLinksCacheKey(nodeId: String): String =
+        KEY_SUB_NODE_LINKS_PREFIX + nodeId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+
+    private data class GenericNodeConfig(
+        val vlessKey: String,
+        val links: List<String> = emptyList()
+    )
+
+    private suspend fun fetchNodeConfig(configFunction: String): GenericNodeConfig? =
         withContext(Dispatchers.IO) {
             try {
                 val token = accessToken
@@ -1912,12 +1945,21 @@ class SupabaseManager private constructor() {
                     return@withContext null
                 }
                 val json = gson.fromJson(body, JsonObject::class.java)
-                val key = json?.get("vlessKey")?.asString
-                if (key.isNullOrBlank()) {
+                val key = json?.get("vlessKey")?.asString.orEmpty()
+                val rawLinks = mutableListOf<String>()
+                val linksArr = json?.getAsJsonArray("links")
+                if (linksArr != null) {
+                    for (elem in linksArr) {
+                        val s = if (elem.isJsonPrimitive) elem.asString else null
+                        if (!s.isNullOrBlank()) rawLinks.add(s)
+                    }
+                }
+                val primary = key.ifBlank { rawLinks.firstOrNull().orEmpty() }
+                if (primary.isBlank()) {
                     AppLogger.w(TAG, "$configFunction: в ответе нет ключа")
                     return@withContext null
                 }
-                key
+                GenericNodeConfig(vlessKey = primary, links = rawLinks)
             } catch (e: Exception) {
                 AppLogger.w(TAG, "$configFunction: ${e.message ?: "сетевая ошибка"}")
                 null

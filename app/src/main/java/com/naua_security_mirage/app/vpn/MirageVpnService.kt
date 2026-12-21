@@ -567,7 +567,18 @@ class MirageVpnService : VpnService() {
                 }
                 manager.getBelarusLinks()
             }
-            PaidNode.Kind.VLESS -> emptyList()
+            PaidNode.Kind.VLESS -> {
+                val cachedLinks = manager.getNodeLinks(node.id)
+                val needForce = force || cachedLinks.isEmpty() ||
+                    (preferredProto == SettingsRepository.PROTOCOL_HYSTERIA2 &&
+                        cachedLinks.none {
+                            it.startsWith("hysteria2://", true) || it.startsWith("hy2://", true)
+                        })
+                if (needForce) {
+                    serviceScope.async(Dispatchers.IO) { manager.ensureNodeVlessKey(node, force = needForce) }.await()
+                }
+                manager.getNodeLinks(node.id)
+            }
         }
 
         val matchedUri = pickLinkForProtocol(links, preferredProto)

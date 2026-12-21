@@ -2110,16 +2110,26 @@ class MainActivity : AppCompatActivity() {
             return links
         }
 
+        suspend fun loadGenericNodeLinks(node: PaidNode): List<String> {
+            var links = manager.getNodeLinks(node.id)
+            if (!hasBothProtocols(links)) {
+                manager.ensureNodeVlessKey(node, force = true)
+                links = manager.getNodeLinks(node.id)
+            }
+            if (links.isEmpty()) {
+                val single = manager.getNodeVlessKey(node.id) ?: manager.ensureNodeVlessKey(node)
+                if (!single.isNullOrBlank()) links = listOf(single)
+            }
+            return links
+        }
+
         suspend fun buildAllNodesFallback(): String? = withContext(Dispatchers.IO) {
             val allLinks = mutableListOf<String>()
             for (node in config.paidNodes) {
                 when (node.kind) {
                     PaidNode.Kind.FRANCE -> allLinks.addAll(loadFranceLinks())
                     PaidNode.Kind.BELARUS, PaidNode.Kind.TURKEY -> allLinks.addAll(loadBelarusLinks())
-                    PaidNode.Kind.VLESS -> {
-                        val k = manager.getNodeVlessKey(node.id) ?: manager.ensureNodeVlessKey(node)
-                        if (!k.isNullOrBlank()) allLinks.add(k)
-                    }
+                    PaidNode.Kind.VLESS -> allLinks.addAll(loadGenericNodeLinks(node))
                 }
             }
             joinLinks(allLinks, null)
@@ -2173,7 +2183,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 PaidNode.Kind.VLESS -> {
                     targets.add(ExportTarget(node.id, node.label()) {
-                        manager.getNodeVlessKey(node.id) ?: manager.ensureNodeVlessKey(node)
+                        joinLinks(loadGenericNodeLinks(node), manager.getNodeVlessKey(node.id))
                     })
                 }
             }
@@ -2871,8 +2881,16 @@ class MainActivity : AppCompatActivity() {
                                 l
                             }
                             PaidNode.Kind.VLESS -> {
-                                val k = manager.getNodeVlessKey(paidNode.id) ?: manager.ensureNodeVlessKey(paidNode)
-                                if (!k.isNullOrBlank()) listOf(k) else emptyList()
+                                var l = manager.getNodeLinks(paidNode.id)
+                                if (!hasBothProto(l)) {
+                                    manager.ensureNodeVlessKey(paidNode, force = true)
+                                    l = manager.getNodeLinks(paidNode.id)
+                                }
+                                if (l.isEmpty()) {
+                                    val k = manager.getNodeVlessKey(paidNode.id) ?: manager.ensureNodeVlessKey(paidNode)
+                                    if (!k.isNullOrBlank()) l = listOf(k)
+                                }
+                                l
                             }
                         }
 
@@ -3226,12 +3244,26 @@ class MainActivity : AppCompatActivity() {
     ) {
         if (node == null) return
         val manager = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance
-        val key = if (forceRefresh) {
-            withContext(Dispatchers.IO) { manager.ensureNodeVlessKey(node) }
-        } else {
-            manager.getNodeVlessKey(node.id) ?: withContext(Dispatchers.IO) { manager.ensureNodeVlessKey(node) }
+        val preferredProto = settingsRepository.getProtocolForNode(node.id)
+        var links = manager.getNodeLinks(node.id)
+        val hasHy2 = links.any { it.startsWith("hysteria2://", true) || it.startsWith("hy2://", true) }
+        val hasVless = links.any { it.startsWith("vless://", true) }
+        if (forceRefresh || links.isEmpty() || !hasHy2 || !hasVless) {
+            withContext(Dispatchers.IO) { manager.ensureNodeVlessKey(node, force = true) }
+            links = manager.getNodeLinks(node.id)
         }
         if (gen != nodeStatusGen) return
+
+        val key = when (preferredProto) {
+            SettingsRepository.PROTOCOL_HYSTERIA2 ->
+                links.firstOrNull { it.startsWith("hysteria2://", true) || it.startsWith("hy2://", true) }
+                    ?: links.firstOrNull()
+            SettingsRepository.PROTOCOL_XHTTP ->
+                links.firstOrNull { it.contains("type=xhttp", true) || it.contains("xhttp", true) }
+                    ?: links.firstOrNull { it.startsWith("vless://", true) }
+                    ?: links.firstOrNull()
+            else -> links.firstOrNull()
+        } ?: manager.getNodeVlessKey(node.id)
 
         val server = key?.let {
             com.naua_security_mirage.app.data.model.VlessServer.fromUri(it, node.label())
