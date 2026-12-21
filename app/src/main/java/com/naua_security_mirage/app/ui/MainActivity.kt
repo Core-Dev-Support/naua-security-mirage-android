@@ -9403,9 +9403,6 @@ class MainActivity : AppCompatActivity() {
         chipThemeNewYear.findViewWithTag<ImageView>("ivThemeNewYearRadio")?.setImageResource(
             if (isNewYear) R.drawable.ic_theme_radio_checked_new_year else R.drawable.ic_theme_radio_unchecked
         )
-
-        binding.root.findViewWithTag<com.naua_security_mirage.app.ui.view.ThemeSantaSleighView>("viewThemeSantaSleigh")
-            ?.setAnimationsEnabled(settingsRepository.areAnimationsEnabled)
     }
 
     private fun setupColorRow(
@@ -10169,8 +10166,6 @@ class MainActivity : AppCompatActivity() {
         val themeHeaderColor = if (isLightContext) sectionHeaderColor else Color.parseColor("#F5EED8")
         binding.tvSectionThemes.setTextColor(themeHeaderColor)
         binding.tvSectionBg.setTextColor(themeHeaderColor)
-        binding.root.findViewWithTag<com.naua_security_mirage.app.ui.view.ThemeSantaSleighView>("viewThemeSantaSleigh")
-            ?.setAnimationsEnabled(settingsRepository.areAnimationsEnabled)
         binding.cardBgSection.background = getCardDrawable(isLightContext, 18f)
         binding.btnPickBgPhoto.background = getButtonChipDrawable(isLightContext, 14f)
         binding.tvPickPhoto.setTextColor(titleTextColor)

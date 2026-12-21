@@ -1846,36 +1846,19 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- 1. Presets: Dark / New Year (1:1 festive card layout) -->
-            <FrameLayout
+            <!-- 1. Presets: Dark / New Year (1:1 card layout) -->
+            <TextView
+                android:id="@+id/tvSectionThemes"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:clipChildren="false"
-                android:clipToPadding="false">
-
-                <com.naua_security_mirage.app.ui.view.ThemeSantaSleighView
-                    android:tag="viewThemeSantaSleigh"
-                    android:layout_width="250dp"
-                    android:layout_height="68dp"
-                    android:layout_gravity="start|top"
-                    android:layout_marginStart="6dp"
-                    android:importantForAccessibility="no" />
-
-                <TextView
-                    android:id="@+id/tvSectionThemes"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="bottom"
-                    android:layout_marginTop="52dp"
-                    android:layout_marginBottom="10dp"
-                    android:paddingStart="22dp"
-                    android:paddingEnd="22dp"
-                    android:text="@string/section_themes"
-                    android:textColor="#F5EED8"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-            </FrameLayout>
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="10dp"
+                android:paddingStart="22dp"
+                android:paddingEnd="22dp"
+                android:text="@string/section_themes"
+                android:textColor="#F5EED8"
+                android:textSize="17sp"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:id="@+id/chipThemeDark"
