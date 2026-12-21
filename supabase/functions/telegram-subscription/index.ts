@@ -36,6 +36,7 @@ const CONNECT_PAGE_URL = Deno.env.get("CONNECT_PAGE_URL") ||
 // Названия узлов. Одно место, чтобы в клиенте не было служебных имён
 // панелей вроде «mrge_<почта>_<хэш>».
 import { h1EnsureNode } from "../_shared/h1panel.ts";
+import { germanyEnsureNode } from "../_shared/germany-panel.ts";
 import { overrideVlessXhttpHost, resolveNodeHosts } from "../_shared/node-hosts.ts";
 
 type PaidNodeConfig = {
@@ -49,6 +50,7 @@ type PaidNodeConfig = {
 const DEFAULT_PAID_NODES: PaidNodeConfig[] = [
   { id: "premium_france", kind: "france", label: "Нидерланды", configFunction: "france-config", sort: 10 },
   { id: "premium_belarus", kind: "turkey", label: "Турция", configFunction: "belarus-config", sort: 20 },
+  { id: "premium_germany", kind: "vless", label: "Германия", configFunction: "germany-config", sort: 30 },
 ];
 
 // loadPaidNodes — каталог платных узлов из app_config.
@@ -418,6 +420,9 @@ function formatNodeLabel(node: PaidNodeConfig, rawLink: string): string {
   if (node.kind === "turkey" || node.kind === "belarus" || node.id === "premium_belarus") {
     return `🇹🇷 Турция${protoSuffix}`;
   }
+  if (node.kind === "germany" || node.id === "premium_germany") {
+    return `🇩🇪 Германия${protoSuffix}`;
+  }
   const flag = node.kind === "belarus" ? "🇧🇾" : node.kind === "turkey" ? "🇹🇷" : "🇳🇱";
   return `${flag} ${node.label}${protoSuffix}`;
 }
@@ -661,6 +666,19 @@ serve(async (req) => {
           }
         }
 
+        // Для Германии зовём панель DE напрямую: отдаёт VLESS XHTTP Reality и Hysteria 2.
+        if (node.configFunction === "germany-config" && resolvedEmail && hasPaid) {
+          try {
+            const ensured = await germanyEnsureNode(resolvedEmail, subscription?.paid_until ?? null);
+            return {
+              node,
+              result: { link: ensured.link, links: ensured.links, uuid: ensured.uuid },
+            };
+          } catch (e) {
+            console.warn("germanyEnsureNode direct call failed, fallback to fetchNode/stored", e);
+          }
+        }
+
         // Для Турции зовём edge-функцию с сервисным ключом (надежно, не зависит от сессии Google)
         if (node.configFunction === "belarus-config" && resolvedEmail && hasPaid) {
           try {
@@ -707,6 +725,8 @@ serve(async (req) => {
           ? nodeHosts.nlXhttpHost
           : (node.kind === "turkey" || node.kind === "belarus" || node.id === "premium_belarus")
           ? nodeHosts.trXhttpHost
+          : (node.kind === "germany" || node.id === "premium_germany")
+          ? nodeHosts.deXhttpHost
           : "";
 
       for (const rawLink of rawLinks) {

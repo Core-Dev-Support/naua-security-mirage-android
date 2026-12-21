@@ -12,10 +12,12 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "
 
 const DEFAULT_NL_XHTTP_HOST = "";
 const DEFAULT_TR_XHTTP_HOST = "";
+const DEFAULT_DE_XHTTP_HOST = "";
 
 export type NodeHostsConfig = {
   nlXhttpHost: string;
   trXhttpHost: string;
+  deXhttpHost: string;
 };
 
 let cachedHosts: NodeHostsConfig | null = null;
@@ -29,6 +31,7 @@ export async function resolveNodeHosts(): Promise<NodeHostsConfig> {
 
   let nlXhttpHost = DEFAULT_NL_XHTTP_HOST;
   let trXhttpHost = DEFAULT_TR_XHTTP_HOST;
+  let deXhttpHost = DEFAULT_DE_XHTTP_HOST;
 
   if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
     try {
@@ -49,13 +52,16 @@ export async function resolveNodeHosts(): Promise<NodeHostsConfig> {
         if (typeof payload.tr_xhttp_host === "string" && payload.tr_xhttp_host.trim()) {
           trXhttpHost = payload.tr_xhttp_host.trim();
         }
+        if (typeof payload.de_xhttp_host === "string" && payload.de_xhttp_host.trim()) {
+          deXhttpHost = payload.de_xhttp_host.trim();
+        }
       }
     } catch (e) {
       console.warn("node-hosts: failed to read app_config.node_hosts", e);
     }
   }
 
-  cachedHosts = { nlXhttpHost, trXhttpHost };
+  cachedHosts = { nlXhttpHost, trXhttpHost, deXhttpHost };
   cacheExpiry = now + 60_000;
   return cachedHosts;
 }

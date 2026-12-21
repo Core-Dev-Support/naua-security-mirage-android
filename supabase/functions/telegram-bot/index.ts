@@ -52,6 +52,7 @@ import {
   createSyncCodeForBot,
 } from "./lib/store.ts";
 import { h1EnsureNode } from "../_shared/h1panel.ts";
+import { germanyEnsureNode } from "../_shared/germany-panel.ts";
 import { subscriptionSignature } from "./lib/subscription.ts";
 import { friendsToMilestone } from "./lib/referral.ts";
 import {
@@ -343,7 +344,7 @@ function mainMenuText(
     status = t(lang, "menu.status.active", {
       rem: t(lang, "common.days", { days: state.days }),
     });
-  } else if (ctx.account) {
+  } else if (ctx.account || ctx.subscription) {
     status = t(lang, "menu.status.expired");
   }
 
@@ -2295,8 +2296,8 @@ async function grantSubscription(targetInput: string | number, days: number): Pr
     }, { onConflict: "tg_id" });
   }
 
-  // 2. Сразу продлеваем на панелях серверов (Нидерланды + Турция)
-  let nodeSync = "Нидерланды и Турция синхронизированы";
+  // 2. Сразу продлеваем на панелях серверов (Нидерланды + Турция + Германия)
+  let nodeSync = "Нидерланды, Турция и Германия синхронизированы";
   const syncErrors: string[] = [];
   try {
     if (target.email) {
@@ -2328,6 +2329,13 @@ async function grantSubscription(targetInput: string | number, days: number): Pr
         }
       } catch (errTr) {
         syncErrors.push(`Турция: ${errTr instanceof Error ? errTr.message : String(errTr)}`);
+      }
+
+      // 2c. Германия (H1 / germany-panel)
+      try {
+        await germanyEnsureNode(target.email, expiry);
+      } catch (errDe) {
+        syncErrors.push(`Германия: ${errDe instanceof Error ? errDe.message : String(errDe)}`);
       }
     }
   } catch (err) {
@@ -2387,7 +2395,10 @@ async function revokeSubscription(targetInput: string | number, days = 0): Promi
       return;
     }
     try {
-      if (target.email) await h1EnsureNode(target.email, next);
+      if (target.email) {
+        await h1EnsureNode(target.email, next);
+        await germanyEnsureNode(target.email, next);
+      }
     } catch (_) {}
 
     await telegram.sendMessage(
