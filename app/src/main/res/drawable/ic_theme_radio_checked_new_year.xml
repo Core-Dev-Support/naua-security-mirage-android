@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="26dp"
+    android:height="26dp"
+    android:viewportWidth="26"
+    android:viewportHeight="26">
+    <!-- Subtle warm golden outer glow ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#3DF2CA6B"
+        android:strokeWidth="2.6"
+        android:pathData="M13,1.5 A11.5,11.5 0 1,1 12.999,1.5 Z" />
+    <!-- Teal-blue inner fill with crisp golden rim -->
+    <path
+        android:fillColor="#3E9EC0"
+        android:strokeColor="#F2CA6B"
+        android:strokeWidth="1.8"
+        android:pathData="M13,2.5 A10.5,10.5 0 1,1 12.999,2.5 Z" />
+    <!-- Crisp checkmark -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFF7E3"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M8.5,13.2 L11.5,16.2 L17.6,10.1" />
+</vector>

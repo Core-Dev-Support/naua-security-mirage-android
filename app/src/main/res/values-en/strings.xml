@@ -96,6 +96,7 @@
     <string name="appearance_title">Appearance</string>
     <string name="section_themes">Ready themes</string>
     <string name="theme_dark">Dark</string>
+    <string name="theme_dark_desc">Classic night theme</string>
     <string name="theme_light">Light</string>
     <string name="theme_new_year">❄️ New Year ✨</string>
     <string name="ui_style_title">Interface style</string>

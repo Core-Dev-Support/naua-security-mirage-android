@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp"
+    android:height="44dp"
+    android:viewportWidth="44"
+    android:viewportHeight="44">
+    <!-- Outer dark rounded frame -->
+    <path
+        android:fillColor="#182433"
+        android:strokeColor="#32485E"
+        android:strokeWidth="1.2"
+        android:pathData="M11,1.5 L33,1.5 A9.5,9.5 0 0,1 42.5,11 L42.5,33 A9.5,9.5 0 0,1 33,42.5 L11,42.5 A9.5,9.5 0 0,1 1.5,33 L1.5,11 A9.5,9.5 0 0,1 11,1.5 Z" />
+    <!-- Top subtle header strip -->
+    <path
+        android:fillColor="#101A26"
+        android:pathData="M11,2.2 L33,2.2 A8.8,8.8 0 0,1 41.8,11 L41.8,13 L2.2,13 L2.2,11 A8.8,8.8 0 0,1 11,2.2 Z" />
+    <!-- Mini card row 1 -->
+    <path
+        android:fillColor="#4E6F90"
+        android:pathData="M9.5,18 L12.5,18 A2,2 0 0,1 14.5,20 L14.5,23 A2,2 0 0,1 12.5,25 L9.5,25 A2,2 0 0,1 7.5,23 L7.5,20 A2,2 0 0,1 9.5,18 Z" />
+    <path
+        android:fillColor="#5E7A94"
+        android:pathData="M18.5,19 L34.5,19 A1.2,1.2 0 0,1 34.5,21.4 L18.5,21.4 A1.2,1.2 0 0,1 18.5,19 Z" />
+    <path
+        android:fillColor="#3A4F66"
+        android:pathData="M18.5,23.2 L28.5,23.2 A1,1 0 0,1 28.5,25.2 L18.5,25.2 A1,1 0 0,1 18.5,23.2 Z" />
+    <!-- Mini card row 2 -->
+    <path
+        android:fillColor="#5496C4"
+        android:pathData="M9.5,29 L12.5,29 A2,2 0 0,1 14.5,31 L14.5,34 A2,2 0 0,1 12.5,36 L9.5,36 A2,2 0 0,1 7.5,34 L7.5,31 A2,2 0 0,1 9.5,29 Z" />
+    <path
+        android:fillColor="#59A3D4"
+        android:pathData="M18.5,30 L31.5,30 A1.2,1.2 0 0,1 31.5,32.4 L18.5,32.4 A1.2,1.2 0 0,1 18.5,30 Z" />
+    <path
+        android:fillColor="#3A4F66"
+        android:pathData="M18.5,34.2 L35,34.2 A1,1 0 0,1 35,36.2 L18.5,36.2 A1,1 0 0,1 18.5,34.2 Z" />
+</vector>

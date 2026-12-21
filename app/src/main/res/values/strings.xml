@@ -96,6 +96,7 @@
     <string name="appearance_title">Внешний вид</string>
     <string name="section_themes">Готовые темы</string>
     <string name="theme_dark">Тёмная</string>
+    <string name="theme_dark_desc">Классическая ночная тема</string>
     <string name="theme_light">Светлая</string>
     <string name="theme_new_year">❄️ Новогодняя ✨</string>
     <string name="ui_style_title">Стиль интерфейса</string>

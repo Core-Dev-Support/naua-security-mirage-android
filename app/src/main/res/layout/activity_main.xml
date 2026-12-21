@@ -1846,83 +1846,155 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- 1. Presets: Dark / Light -->
-            <TextView
-                android:id="@+id/tvSectionThemes"
+            <!-- 1. Presets: Dark / New Year (1:1 festive card layout) -->
+            <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:layout_marginBottom="8dp"
-                android:paddingStart="24dp"
-                android:paddingEnd="24dp"
-                android:text="@string/section_themes"
-                android:textColor="@color/ink_faint"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="4dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <com.naua_security_mirage.app.ui.view.ThemeSantaSleighView
+                    android:tag="viewThemeSantaSleigh"
+                    android:layout_width="250dp"
+                    android:layout_height="68dp"
+                    android:layout_gravity="start|top"
+                    android:layout_marginStart="6dp"
+                    android:importantForAccessibility="no" />
+
+                <TextView
+                    android:id="@+id/tvSectionThemes"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_marginTop="52dp"
+                    android:layout_marginBottom="10dp"
+                    android:paddingStart="22dp"
+                    android:paddingEnd="22dp"
+                    android:text="@string/section_themes"
+                    android:textColor="#F5EED8"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
 
             <LinearLayout
+                android:id="@+id/chipThemeDark"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="74dp"
                 android:layout_marginStart="20dp"
                 android:layout_marginEnd="20dp"
-                android:orientation="horizontal">
+                android:background="?attr/mirageChipBg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingEnd="18dp">
+
+                <ImageView
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_theme_preview_dark" />
 
                 <LinearLayout
-                    android:id="@+id/chipThemeDark"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_marginEnd="10dp"
                     android:layout_weight="1"
-                    android:background="?attr/mirageChipBg"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:orientation="horizontal">
+                    android:orientation="vertical">
 
                     <TextView
                         android:id="@+id/tvThemeDark"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/theme_dark"
-                        android:textColor="@color/ink"
-                        android:textSize="13.5sp"
+                        android:textColor="#FFFFFF"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
+
+                    <TextView
+                        android:tag="tvThemeDarkDesc"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1.5dp"
+                        android:text="@string/theme_dark_desc"
+                        android:textColor="#94A6B8"
+                        android:textSize="12.5sp" />
                 </LinearLayout>
+
+                <ImageView
+                    android:tag="ivThemeDarkRadio"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_theme_radio_unchecked" />
             </LinearLayout>
 
             <LinearLayout
                 android:tag="chipThemeNewYear"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
+                android:layout_height="76dp"
                 android:layout_marginStart="20dp"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="12dp"
                 android:layout_marginEnd="20dp"
                 android:background="?attr/mirageChipBg"
                 android:clickable="true"
                 android:focusable="true"
-                android:gravity="center"
-                android:orientation="horizontal">
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingEnd="18dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/theme_new_year"
-                    android:textColor="@color/ink"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                <ImageView
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_theme_preview_new_year" />
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_badge_pill_new"
-                    android:paddingStart="6dp"
-                    android:paddingTop="1.5dp"
-                    android:paddingEnd="6dp"
-                    android:paddingBottom="1.5dp"
-                    android:text="NEW"
-                    android:textColor="#FFFFFF"
-                    android:textSize="9.5sp"
-                    android:textStyle="bold" />
+                    android:layout_marginStart="14dp"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:tag="tvThemeNewYearTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/theme_new_year"
+                        android:textColor="#FFFFFF"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_badge_pill_new_bright"
+                        android:letterSpacing="0.04"
+                        android:paddingStart="8dp"
+                        android:paddingTop="2.5dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="2.5dp"
+                        android:text="NEW"
+                        android:textColor="#FFFFFF"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <ImageView
+                    android:tag="ivThemeNewYearRadio"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_theme_radio_unchecked" />
             </LinearLayout>
 
             <!-- 2. Section: Background (Gallery Photo & Colors) -->
@@ -1930,13 +2002,13 @@
                 android:id="@+id/tvSectionBg"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
-                android:layout_marginBottom="8dp"
-                android:paddingStart="24dp"
-                android:paddingEnd="24dp"
+                android:layout_marginTop="24dp"
+                android:layout_marginBottom="10dp"
+                android:paddingStart="22dp"
+                android:paddingEnd="22dp"
                 android:text="@string/section_bg"
-                android:textColor="@color/ink_faint"
-                android:textSize="12sp"
+                android:textColor="#F5EED8"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <LinearLayout

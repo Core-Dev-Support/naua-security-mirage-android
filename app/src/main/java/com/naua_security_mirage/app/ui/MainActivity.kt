@@ -9370,41 +9370,42 @@ class MainActivity : AppCompatActivity() {
         val hasWallpaper = !settingsRepository.customBgImagePath.isNullOrEmpty() && File(settingsRepository.customBgImagePath ?: "").exists()
         val isLightContext = !hasWallpaper && (isLight || (settingsRepository.customBgColor != 0 && ColorUtils.calculateLuminance(settingsRepository.customBgColor) > 0.5))
 
-        val customAccent = settingsRepository.customConnectBtnColor
-        val activeStrokeColor = if (customAccent != 0) customAccent else themedAccentColor()
-        val inactiveStrokeColor = themedChipStrokeColor(isLightContext)
-        val chipBaseColor = themedChipBgColor(isLightContext)
-
-        val inactiveTextColor = themedTitleColor(isLightContext)
-
         val darkDrawable = GradientDrawable().apply {
-            cornerRadius = 14f * density
-            val bg = if (isDark) ColorUtils.setAlphaComponent(activeStrokeColor, 38) else chipBaseColor
-            setColor(bg)
-            setStroke((if (isDark) 2.5f * density else 1f * density).toInt(), if (isDark) activeStrokeColor else inactiveStrokeColor)
+            cornerRadius = 18f * density
+            if (isLightContext) {
+                setColor(if (isDark) 0xFFEBF3FA.toInt() else 0xFFF3F6FA.toInt())
+                setStroke(
+                    (if (isDark) 1.8f * density else 1f * density).toInt(),
+                    if (isDark) 0xFF3E9EC0.toInt() else 0xFFD0DCE8.toInt()
+                )
+            } else {
+                setColor(if (isDark) 0xE61C2B3D.toInt() else 0xD9162230.toInt())
+                setStroke(
+                    (if (isDark) 1.8f * density else 1f * density).toInt(),
+                    if (isDark) 0xFF56B4DC.toInt() else 0xFF344A61.toInt()
+                )
+            }
         }
         binding.chipThemeDark.background = darkDrawable
-        binding.tvThemeDark.setTextColor(if (isDark) activeStrokeColor else inactiveTextColor)
-
-        val newYearAccent = if (customAccent != 0) customAccent else Color.parseColor("#F4B942")
-        val newYearDrawable = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            if (isNewYear) {
-                intArrayOf(Color.parseColor("#122B45"), Color.parseColor("#1A3B4C"))
-            } else {
-                intArrayOf(Color.parseColor("#E60E1F33"), Color.parseColor("#E613293D"))
-            }
-        ).apply {
-            cornerRadius = 14f * density
-            setStroke(
-                (if (isNewYear) 2.5f * density else 1f * density).toInt(),
-                if (isNewYear) newYearAccent else Color.parseColor("#45B8E6FF")
-            )
-        }
-        chipThemeNewYear.background = newYearDrawable
-        (chipThemeNewYear.getChildAt(0) as? TextView)?.setTextColor(
-            if (isNewYear) Color.parseColor("#FFE6A3") else Color.parseColor("#EAF5FF")
+        binding.tvThemeDark.setTextColor(if (isLightContext) Color.parseColor("#111827") else Color.WHITE)
+        binding.chipThemeDark.findViewWithTag<TextView>("tvThemeDarkDesc")?.setTextColor(
+            if (isLightContext) Color.parseColor("#64748B") else Color.parseColor("#94A6B8")
         )
+        binding.chipThemeDark.findViewWithTag<ImageView>("ivThemeDarkRadio")?.setImageResource(
+            if (isDark) R.drawable.ic_theme_radio_checked_dark else R.drawable.ic_theme_radio_unchecked
+        )
+
+        chipThemeNewYear.background = com.naua_security_mirage.app.ui.view.NewYearThemeCardDrawable(
+            selected = isNewYear,
+            density = density
+        )
+        chipThemeNewYear.findViewWithTag<TextView>("tvThemeNewYearTitle")?.setTextColor(Color.WHITE)
+        chipThemeNewYear.findViewWithTag<ImageView>("ivThemeNewYearRadio")?.setImageResource(
+            if (isNewYear) R.drawable.ic_theme_radio_checked_new_year else R.drawable.ic_theme_radio_unchecked
+        )
+
+        binding.root.findViewWithTag<com.naua_security_mirage.app.ui.view.ThemeSantaSleighView>("viewThemeSantaSleigh")
+            ?.setAnimationsEnabled(settingsRepository.areAnimationsEnabled)
     }
 
     private fun setupColorRow(
@@ -10165,8 +10166,11 @@ class MainActivity : AppCompatActivity() {
         binding.tvAppVersion.background = getButtonChipDrawable(isLightContext, 12f)
 
         binding.tvAppearanceTitle.setTextColor(titleTextColor)
-        binding.tvSectionThemes.setTextColor(sectionHeaderColor)
-        binding.tvSectionBg.setTextColor(sectionHeaderColor)
+        val themeHeaderColor = if (isLightContext) sectionHeaderColor else Color.parseColor("#F5EED8")
+        binding.tvSectionThemes.setTextColor(themeHeaderColor)
+        binding.tvSectionBg.setTextColor(themeHeaderColor)
+        binding.root.findViewWithTag<com.naua_security_mirage.app.ui.view.ThemeSantaSleighView>("viewThemeSantaSleigh")
+            ?.setAnimationsEnabled(settingsRepository.areAnimationsEnabled)
         binding.cardBgSection.background = getCardDrawable(isLightContext, 18f)
         binding.btnPickBgPhoto.background = getButtonChipDrawable(isLightContext, 14f)
         binding.tvPickPhoto.setTextColor(titleTextColor)
