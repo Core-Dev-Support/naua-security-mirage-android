@@ -1,52 +1,34 @@
 ﻿package com.naua_security_mirage.app.data.repository
 
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.naua_security_mirage.app.data.model.VlessServer
-import com.naua_security_mirage.app.data.supabase.MirageSupabaseDns
-import com.naua_security_mirage.app.data.supabase.SupabaseConfig
 import com.naua_security_mirage.app.util.AppLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionSpec
-import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.File
-import java.net.Inet4Address
-import java.net.InetAddress
 import java.util.Properties
 import java.util.concurrent.TimeUnit
 
-/**
- * Desktop free-node repository powered by the shared [FreeNodeHelper] so
- * Desktop and Android receive the exact same NL-prioritized free server list
- * and country labels from Supabase `functions/v1/free-servers`.
- */
 class VlessKeyRepository(
     private val deviceIdRepository: DeviceIdRepository
 ) {
-    private val dataDir: File = File(
-        System.getenv("APPDATA") ?: System.getProperty("user.home"),
-        "NAUA Security Mirage"
-    ).apply { mkdirs() }
 
     private val httpClient = OkHttpClient.Builder()
-        .dns(object : Dns {
-            override fun lookup(hostname: String): List<InetAddress> {
-                val system = try { Dns.SYSTEM.lookup(hostname) } catch (_: Throwable) { emptyList() }
-                if (system.isNotEmpty()) {
-                    return system.sortedBy { if (it is Inet4Address) 0 else 1 }
-                }
-                return MirageSupabaseDns.resolveHostDoh(hostname)
-            }
-        })
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
         .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(4, TimeUnit.SECONDS)
         .build()
 
+    /**
+     * Адрес API бесплатных узлов. В публичном репозитории его нет: он
+     * приходит из секрета CI в ресурс `mirage.properties` при сборке.
+     * Ключи при этом всегда регистрируются на устройство, общего UUID нет.
+     */
     private val apiUrl: String by lazy {
         System.getenv("MIRAGE_API_URL")?.trim()?.takeIf { it.isNotEmpty() }
             ?: packagedApiUrl()
@@ -60,97 +42,124 @@ class VlessKeyRepository(
         ""
     }
 
-    suspend fun getVlessServers(forceRefresh: Boolean = false): List<VlessServer> = withContext(Dispatchers.IO) {
+    suspend fun getVlessServers(): List<VlessServer> = withContext(Dispatchers.IO) {
         val servers = mutableListOf<VlessServer>()
-
-        if (!forceRefresh && isCacheFresh()) {
-            parseCachedConfig(servers)
-            if (servers.isNotEmpty()) {
-                return@withContext servers.take(FreeNodeHelper.MAX_FREE_SERVERS)
-            }
-        }
-
         val deviceId = deviceIdRepository.getOrCreateDeviceId()
 
-        // 1. Primary: shared Supabase `free-servers` edge function (NL prioritized)
-        val edgeBody = FreeNodeHelper.fetchFromEdge(
-            supabaseUrl = SupabaseConfig.SUPABASE_URL,
-            supabaseAnonKey = SupabaseConfig.getAnonKey(),
-            deviceId = deviceId
-        )
-        if (!edgeBody.isNullOrBlank()) {
-            val count = runCatching { FreeNodeHelper.parseResponseBody(edgeBody, servers) }.getOrDefault(0)
-            if (count > 0) {
-                cacheLiveConfig(edgeBody)
-                AppLogger.i(TAG, "Free server-fn: получено узлов: $count")
-            }
+        if (apiUrl.isBlank()) {
+            AppLogger.w(TAG, "API бесплатных узлов не настроен: бесплатные узлы недоступны")
+            return@withContext emptyList()
         }
 
-        // 2. Fallback: direct upstream API if configured in mirage.properties / env
-        if (servers.isEmpty() && apiUrl.isNotBlank()) {
-            kotlinx.coroutines.withTimeoutOrNull(4500) {
-                try {
-                    val payload = JsonObject().apply { addProperty("deviceId", deviceId) }
-                    val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-                    val request = Request.Builder()
-                        .url(apiUrl)
-                        .post(body)
-                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36")
-                        .header("Content-Type", "application/json")
-                        .build()
-                    httpClient.newCall(request).execute().use { response ->
-                        if (response.isSuccessful) {
-                            val respBody = response.body?.string()
-                            if (!respBody.isNullOrEmpty()) {
-                                val count = FreeNodeHelper.parseResponseBody(respBody, servers)
-                                if (count > 0) cacheLiveConfig(respBody)
-                            }
-                        } else {
-                            AppLogger.w(TAG, "API бесплатных узлов вернул код ${response.code}")
-                        }
-                    }
-                } catch (e: Exception) {
-                    AppLogger.e(TAG, "Не удалось получить бесплатные узлы: ${e.message}")
+        kotlinx.coroutines.withTimeoutOrNull(4000) {
+            try {
+                val payload = JsonObject().apply {
+                    addProperty("deviceId", deviceId)
                 }
-                Unit
+                val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+
+                val request = Request.Builder()
+                    .url(apiUrl)
+                    .post(body)
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36")
+                    .header("Content-Type", "application/json")
+                    .build()
+
+                httpClient.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val respBody = response.body?.string()
+                        if (!respBody.isNullOrEmpty()) {
+                            val root = JsonParser.parseString(respBody).asJsonObject
+                            // Внешний API заворачивает конфиг в `config`, но старые
+                            // ответы отдавали outbounds на верхнем уровне.
+                            val config = root.getAsJsonObject("config") ?: root
+                            parseOutbounds(config, servers)
+                        }
+                    } else {
+                        AppLogger.w(TAG, "API бесплатных узлов вернул код ${response.code}")
+                    }
+                }
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "Не удалось получить бесплатные узлы: ${e.message}")
             }
+            Unit
         }
 
-        if (servers.isEmpty()) {
-            parseCachedConfig(servers)
-        }
-
-        servers.take(FreeNodeHelper.MAX_FREE_SERVERS)
+        servers.take(3)
     }
 
-    private fun cacheFile(): File = File(dataDir, CACHE_FILE_NAME)
+    private fun parseOutbounds(root: JsonObject, servers: MutableList<VlessServer>) {
+        val outbounds = root.getAsJsonArray("outbounds") ?: return
+        for (elem in outbounds) {
+            val obj = elem.asJsonObject
+            val tag = obj.get("tag")?.asString ?: continue
+            val protocol = obj.get("protocol")?.asString ?: continue
 
-    private fun isCacheFresh(): Boolean {
-        val f = cacheFile()
-        return f.exists() && System.currentTimeMillis() - f.lastModified() < CACHE_AGE_MS
-    }
+            if (protocol != "vless") continue
 
-    private fun cacheLiveConfig(body: String) {
-        try {
-            if (body.length <= MAX_CACHE_CHARS) {
-                cacheFile().writeText(body)
+            val settings = obj.getAsJsonObject("settings") ?: continue
+            val vnextArray = settings.getAsJsonArray("vnext") ?: continue
+            if (vnextArray.size() == 0) continue
+
+            val vnext = vnextArray[0].asJsonObject
+            val address = vnext.get("address")?.asString ?: continue
+            val port = vnext.get("port")?.asInt ?: 443
+            val users = vnext.getAsJsonArray("users") ?: continue
+            if (users.size() == 0) continue
+
+            val user = users[0].asJsonObject
+            val uuid = user.get("id")?.asString ?: continue
+
+            val streamSettings = obj.getAsJsonObject("streamSettings") ?: continue
+            val network = streamSettings.get("network")?.asString ?: "tcp"
+            val security = streamSettings.get("security")?.asString ?: "none"
+
+            var publicKey = ""
+            var fingerprint = ""
+            var serverName = ""
+
+            if (security == "reality") {
+                val realitySettings = streamSettings.getAsJsonObject("realitySettings")
+                if (realitySettings != null) {
+                    publicKey = realitySettings.get("publicKey")?.asString ?: ""
+                    fingerprint = realitySettings.get("fingerprint")?.asString ?: ""
+                    serverName = realitySettings.get("serverName")?.asString ?: ""
+                }
             }
-        } catch (_: Exception) {}
-    }
 
-    private fun parseCachedConfig(servers: MutableList<VlessServer>) {
-        try {
-            val f = cacheFile()
-            if (!f.exists() || System.currentTimeMillis() - f.lastModified() > CACHE_STALE_MS) return
-            FreeNodeHelper.parseResponseBody(f.readText(), servers)
-        } catch (_: Exception) {}
+            var path = ""
+            var host = ""
+            var mode = ""
+            if (network == "xhttp") {
+                val xhttpSettings = streamSettings.getAsJsonObject("xhttpSettings")
+                if (xhttpSettings != null) {
+                    path = xhttpSettings.get("path")?.asString ?: ""
+                    host = xhttpSettings.get("host")?.asString ?: ""
+                    mode = xhttpSettings.get("mode")?.asString ?: ""
+                }
+            }
+
+            servers.add(
+                VlessServer(
+                    id = tag,
+                    tag = "Mirage Server #${servers.size + 1}",
+                    address = address,
+                    port = port,
+                    uuid = uuid,
+                    network = network,
+                    security = security,
+                    publicKey = publicKey,
+                    fingerprint = fingerprint,
+                    serverName = serverName,
+                    host = host,
+                    mode = mode,
+                    path = path
+                )
+            )
+        }
     }
 
     companion object {
         private const val TAG = "VlessKeyRepository"
-        private const val CACHE_FILE_NAME = "free_panel_cache.json"
-        private const val MAX_CACHE_CHARS = 256 * 1024
-        private const val CACHE_AGE_MS = 10 * 60 * 1000L
-        private const val CACHE_STALE_MS = 24 * 60 * 60 * 1000L
     }
 }

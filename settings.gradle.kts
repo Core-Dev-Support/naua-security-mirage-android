@@ -18,6 +18,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "NAUA Security Mirage"
-include(":shared")
 include(":app")
 include(":desktop")

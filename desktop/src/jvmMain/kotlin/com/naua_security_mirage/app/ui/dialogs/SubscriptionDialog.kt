@@ -134,7 +134,7 @@ fun SubscriptionDialog(
                                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                                 ) {
                                                     Text(
-                                                        text = plan.badge.orEmpty(),
+                                                        text = plan.badge,
                                                         color = MirageColors.Amber,
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.Bold

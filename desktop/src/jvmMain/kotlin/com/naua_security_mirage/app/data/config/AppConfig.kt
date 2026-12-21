@@ -4,8 +4,7 @@ import java.util.Locale
 
 /**
  * Server-driven subscription plan. Prices live in `public.app_config` and are
- * served by the `app-config` edge function, so changing a price does not need
- * a client release.
+ * served by the `app-config` edge function.
  */
 data class SubscriptionPlan(
     val id: String,
@@ -15,11 +14,11 @@ data class SubscriptionPlan(
     val labelRu: String,
     val labelEn: String
 ) {
-    fun label(isEnglish: Boolean = isSystemEnglish()): String = if (isEnglish) labelEn else labelRu
+    fun label(isEnglish: Boolean = false): String = if (isEnglish) labelEn else labelRu
 }
 
 /**
- * A paid node shown in the switcher. Shared identically by Android and Desktop.
+ * A paid node shown in the switcher.
  */
 data class PaidNode(
     val id: String,
@@ -46,7 +45,7 @@ data class PaidNode(
         }
     }
 
-    fun label(isEnglish: Boolean = isSystemEnglish()): String = if (isEnglish) labelEn else labelRu
+    fun label(isEnglish: Boolean = false): String = if (isEnglish) labelEn else labelRu
 }
 
 data class AppConfig(
@@ -77,8 +76,8 @@ data class AppConfig(
             PaidNode(
                 id = "premium_france",
                 kind = PaidNode.Kind.FRANCE,
-                labelRu = "Нидерланды",
-                labelEn = "Netherlands",
+                labelRu = "Нидерланды (протокол)",
+                labelEn = "Netherlands (Protocol)",
                 flag = "netherlands",
                 configFunction = "france-config",
                 sort = 10
@@ -86,8 +85,8 @@ data class AppConfig(
             PaidNode(
                 id = "premium_belarus",
                 kind = PaidNode.Kind.TURKEY,
-                labelRu = "Турция",
-                labelEn = "Turkey",
+                labelRu = "Турция (Платная)",
+                labelEn = "Turkey (Paid)",
                 flag = "turkey",
                 configFunction = "belarus-config",
                 sort = 20
@@ -103,5 +102,3 @@ data class AppConfig(
         )
     }
 }
-
-internal fun isSystemEnglish(): Boolean = Locale.getDefault().language == "en"

@@ -4,14 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
-/**
- * Parses the public `app-config` response without Gson's reflective mapping.
- *
- * Reflection-based DTOs silently lost their `@SerializedName` keys in the R8
- * release build. Reading the JSON tree with explicit keys keeps release and
- * debug builds identical across Android and Desktop.
- */
-fun parseAppConfig(raw: String, fetchedAt: Long): AppConfig? {
+internal fun parseAppConfig(raw: String, fetchedAt: Long): AppConfig? {
     val root = runCatching { JsonParser.parseString(raw) }
         .getOrNull()
         ?.takeIf { it.isJsonObject }
@@ -75,7 +68,7 @@ fun parseAppConfig(raw: String, fetchedAt: Long): AppConfig? {
     )
 }
 
-fun isAppConfigFallback(raw: String): Boolean = runCatching {
+internal fun isAppConfigFallback(raw: String): Boolean = runCatching {
     JsonParser.parseString(raw)
         .takeIf { it.isJsonObject }
         ?.asJsonObject

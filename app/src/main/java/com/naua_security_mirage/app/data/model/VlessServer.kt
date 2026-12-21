@@ -1,5 +1,6 @@
 package com.naua_security_mirage.app.data.model
 
+import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
 
@@ -212,12 +213,12 @@ data class VlessServer(
                     serverName = sni,
                     host = params["host"] ?: sni,
                     mode = mode,
-                    path = spx,
+                    path = if (network.equals("tcp", ignoreCase = true)) spx else (params["path"] ?: spx),
                     shortId = sid,
                     flow = flow,
-                    protocol = "vless"
+                    protocol = scheme
                 )
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 null
             }
         }

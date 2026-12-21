@@ -67,7 +67,6 @@ class SupabaseManager {
     private val scope = CoroutineScope(Dispatchers.IO)
     private val gson = Gson()
     private val httpClient = OkHttpClient.Builder()
-        .forMirageSupabase()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()

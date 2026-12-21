@@ -10,7 +10,6 @@ data class DnsServer(
         const val DEFAULT_ID = "cloudflare"
         const val AUTO_ID = "auto"
         const val PLAIN_ID = "plain"
-        const val CUSTOM_ID = "custom"
 
         val BUILT_IN = listOf(
             DnsServer(
