@@ -1,43 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="44dp"
     android:height="44dp"
     android:viewportWidth="44"
     android:viewportHeight="44">
-    <!-- Starry winter gradient card -->
+    <!-- API 23 fallback without <aapt:attr> gradient -->
     <path
+        android:fillColor="#1C2E52"
         android:strokeColor="#5A6C8F"
         android:strokeWidth="1.2"
-        android:pathData="M11,1.5 L33,1.5 A9.5,9.5 0 0,1 42.5,11 L42.5,33 A9.5,9.5 0 0,1 33,42.5 L11,42.5 A9.5,9.5 0 0,1 1.5,33 L1.5,11 A9.5,9.5 0 0,1 11,1.5 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="2"
-                android:startY="2"
-                android:endX="42"
-                android:endY="42"
-                android:type="linear">
-                <item android:color="#1E3563" android:offset="0.0" />
-                <item android:color="#1B2A4D" android:offset="0.55" />
-                <item android:color="#493C32" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Soft golden glow near bottom-right -->
+        android:pathData="M11,1.5 L33,1.5 A9.5,9.5 0 0,1 42.5,11 L42.5,33 A9.5,9.5 0 0,1 33,42.5 L11,42.5 A9.5,9.5 0 0,1 1.5,33 L1.5,11 A9.5,9.5 0 0,1 11,1.5 Z" />
+    <!-- Soft golden glow near bottom -->
     <path
-        android:pathData="M11,42.5 L33,42.5 A9.5,9.5 0 0,0 42.5,33 L42.5,24 L1.5,30 L1.5,33 A9.5,9.5 0 0,0 11,42.5 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="22"
-                android:startY="26"
-                android:endX="22"
-                android:endY="42"
-                android:type="linear">
-                <item android:color="#00F5C96B" android:offset="0.0" />
-                <item android:color="#40F5C96B" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
+        android:fillColor="#33F5C96B"
+        android:pathData="M11,42.5 L33,42.5 A9.5,9.5 0 0,0 42.5,33 L42.5,28 L1.5,32 L1.5,33 A9.5,9.5 0 0,0 11,42.5 Z" />
     <!-- Delicate snowflake 1 (top-left) -->
     <path
         android:strokeColor="#DCEEFF"
@@ -52,7 +28,7 @@
     <path android:fillColor="#CFE7FF" android:pathData="M21,7 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0" />
     <path android:fillColor="#FFE6A3" android:pathData="M26,12 m-0.8,0 a0.8,0.8 0 1,0 1.6,0 a0.8,0.8 0 1,0 -1.6,0" />
     <path android:fillColor="#BFE0FF" android:pathData="M16.5,14 m-0.7,0 a0.7,0.7 0 1,0 1.4,0 a0.7,0.7 0 1,0 -1.4,0" />
-    <!-- Mini card row 1 (winter blue snowflake icon + gold bar) -->
+    <!-- Mini card row 1 -->
     <path
         android:strokeColor="#B8E0FF"
         android:strokeWidth="1.0"
@@ -64,7 +40,7 @@
     <path
         android:fillColor="#5B7899"
         android:pathData="M17.5,23.8 L28,23.8 A1,1 0 0,1 28,25.8 L17.5,25.8 A1,1 0 0,1 17.5,23.8 Z" />
-    <!-- Mini card row 2 (warm golden icon + golden bars) -->
+    <!-- Mini card row 2 -->
     <path
         android:fillColor="#F0C05A"
         android:pathData="M9,29.5 L12,29.5 A2,2 0 0,1 14,31.5 L14,34.5 A2,2 0 0,1 12,36.5 L9,36.5 A2,2 0 0,1 7,34.5 L7,31.5 A2,2 0 0,1 9,29.5 Z" />
