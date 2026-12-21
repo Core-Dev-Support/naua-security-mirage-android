@@ -10163,9 +10163,8 @@ class MainActivity : AppCompatActivity() {
         binding.tvAppVersion.background = getButtonChipDrawable(isLightContext, 12f)
 
         binding.tvAppearanceTitle.setTextColor(titleTextColor)
-        val themeHeaderColor = if (isLightContext) sectionHeaderColor else Color.parseColor("#F5EED8")
-        binding.tvSectionThemes.setTextColor(themeHeaderColor)
-        binding.tvSectionBg.setTextColor(themeHeaderColor)
+        binding.tvSectionThemes.setTextColor(sectionHeaderColor)
+        binding.tvSectionBg.setTextColor(sectionHeaderColor)
         binding.cardBgSection.background = getCardDrawable(isLightContext, 18f)
         binding.btnPickBgPhoto.background = getButtonChipDrawable(isLightContext, 14f)
         binding.tvPickPhoto.setTextColor(titleTextColor)

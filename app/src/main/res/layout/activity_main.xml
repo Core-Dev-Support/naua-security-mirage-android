@@ -1851,13 +1851,13 @@
                 android:id="@+id/tvSectionThemes"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:layout_marginBottom="10dp"
-                android:paddingStart="22dp"
-                android:paddingEnd="22dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="8dp"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
                 android:text="@string/section_themes"
-                android:textColor="#F5EED8"
-                android:textSize="17sp"
+                android:textColor="@color/ink_faint"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -1985,13 +1985,13 @@
                 android:id="@+id/tvSectionBg"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:layout_marginBottom="10dp"
-                android:paddingStart="22dp"
-                android:paddingEnd="22dp"
+                android:layout_marginTop="22dp"
+                android:layout_marginBottom="8dp"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
                 android:text="@string/section_bg"
-                android:textColor="#F5EED8"
-                android:textSize="17sp"
+                android:textColor="@color/ink_faint"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <LinearLayout
