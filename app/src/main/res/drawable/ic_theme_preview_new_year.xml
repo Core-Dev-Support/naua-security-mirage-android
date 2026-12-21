@@ -4,7 +4,7 @@
     android:height="44dp"
     android:viewportWidth="44"
     android:viewportHeight="44">
-    <!-- API 23 fallback without <aapt:attr> gradient -->
+    <!-- API 23 solid-fill fallback without vector gradient -->
     <path
         android:fillColor="#1C2E52"
         android:strokeColor="#5A6C8F"
