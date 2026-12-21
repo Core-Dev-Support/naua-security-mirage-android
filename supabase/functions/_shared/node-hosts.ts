@@ -13,11 +13,13 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "
 const DEFAULT_NL_XHTTP_HOST = "";
 const DEFAULT_TR_XHTTP_HOST = "";
 const DEFAULT_DE_XHTTP_HOST = "";
+const DEFAULT_DE_HY2_HOST = "";
 
 export type NodeHostsConfig = {
   nlXhttpHost: string;
   trXhttpHost: string;
   deXhttpHost: string;
+  deHy2Host: string;
 };
 
 let cachedHosts: NodeHostsConfig | null = null;
@@ -32,6 +34,7 @@ export async function resolveNodeHosts(): Promise<NodeHostsConfig> {
   let nlXhttpHost = DEFAULT_NL_XHTTP_HOST;
   let trXhttpHost = DEFAULT_TR_XHTTP_HOST;
   let deXhttpHost = DEFAULT_DE_XHTTP_HOST;
+  let deHy2Host = DEFAULT_DE_HY2_HOST;
 
   if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
     try {
@@ -55,13 +58,16 @@ export async function resolveNodeHosts(): Promise<NodeHostsConfig> {
         if (typeof payload.de_xhttp_host === "string" && payload.de_xhttp_host.trim()) {
           deXhttpHost = payload.de_xhttp_host.trim();
         }
+        if (typeof payload.de_hy2_host === "string" && payload.de_hy2_host.trim()) {
+          deHy2Host = payload.de_hy2_host.trim();
+        }
       }
     } catch (e) {
       console.warn("node-hosts: failed to read app_config.node_hosts", e);
     }
   }
 
-  cachedHosts = { nlXhttpHost, trXhttpHost, deXhttpHost };
+  cachedHosts = { nlXhttpHost, trXhttpHost, deXhttpHost, deHy2Host };
   cacheExpiry = now + 60_000;
   return cachedHosts;
 }
@@ -103,4 +109,67 @@ export function overrideVlessXhttpHost(rawLink: string, newHost: string): string
   }
 
   return `${prefix}${host}${portPart}${query}${frag}`;
+}
+
+/**
+ * Extracts the server hostname (without port/path) from a `vless://`,
+ * `hysteria2://`, or `hy2://` URI.
+ */
+export function extractLinkHost(rawLink: string): string {
+  const hashIdx = rawLink.indexOf("#");
+  const base = hashIdx >= 0 ? rawLink.slice(0, hashIdx) : rawLink;
+  const queryIdx = base.indexOf("?");
+  const authority = queryIdx >= 0 ? base.slice(0, queryIdx) : base;
+  const atIdx = authority.indexOf("@");
+  if (atIdx < 0) return "";
+
+  const hostPortPath = authority.slice(atIdx + 1);
+  const slashIdx = hostPortPath.indexOf("/");
+  const hostPort = slashIdx >= 0 ? hostPortPath.slice(0, slashIdx) : hostPortPath;
+  if (hostPort.startsWith("[")) {
+    const closeBracket = hostPort.indexOf("]");
+    return closeBracket >= 0 ? hostPort.slice(0, closeBracket + 1) : hostPort;
+  }
+  const colonIdx = hostPort.lastIndexOf(":");
+  return colonIdx >= 0 ? hostPort.slice(0, colonIdx) : hostPort;
+}
+
+/**
+ * Replaces the server host in a `hysteria2://` / `hy2://` URI while preserving
+ * password, port, trailing path, query parameters (obfs, pinSHA256, pcs), and fragment.
+ */
+export function overrideHysteria2Host(rawLink: string, newHost: string): string {
+  const host = newHost.trim();
+  if (!host || (!rawLink.startsWith("hysteria2://") && !rawLink.startsWith("hy2://"))) {
+    return rawLink;
+  }
+
+  const hashIdx = rawLink.indexOf("#");
+  const base = hashIdx >= 0 ? rawLink.slice(0, hashIdx) : rawLink;
+  const frag = hashIdx >= 0 ? rawLink.slice(hashIdx) : "";
+  const queryIdx = base.indexOf("?");
+  const authority = queryIdx >= 0 ? base.slice(0, queryIdx) : base;
+  const query = queryIdx >= 0 ? base.slice(queryIdx) : "";
+  const atIdx = authority.indexOf("@");
+  if (atIdx < 0) return rawLink;
+
+  const prefix = authority.slice(0, atIdx + 1);
+  const hostPortPath = authority.slice(atIdx + 1);
+  const slashIdx = hostPortPath.indexOf("/");
+  const hostPort = slashIdx >= 0 ? hostPortPath.slice(0, slashIdx) : hostPortPath;
+  const pathPart = slashIdx >= 0 ? hostPortPath.slice(slashIdx) : "";
+  let portPart = "";
+  if (hostPort.startsWith("[")) {
+    const closeBracket = hostPort.indexOf("]");
+    if (closeBracket >= 0) {
+      portPart = hostPort.slice(closeBracket + 1);
+    }
+  } else {
+    const colonIdx = hostPort.lastIndexOf(":");
+    if (colonIdx >= 0) {
+      portPart = hostPort.slice(colonIdx);
+    }
+  }
+
+  return `${prefix}${host}${portPart}${pathPart}${query}${frag}`;
 }

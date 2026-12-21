@@ -5,7 +5,12 @@
 // so changing servers doesn't require redeploying Edge Functions.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
-import { overrideVlessXhttpHost, resolveNodeHosts } from "./node-hosts.ts";
+import {
+  extractLinkHost,
+  overrideHysteria2Host,
+  overrideVlessXhttpHost,
+  resolveNodeHosts,
+} from "./node-hosts.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -373,7 +378,16 @@ export async function germanyEnsureNode(
 
     const hosts = await resolveNodeHosts();
     const link = overrideVlessXhttpHost(rawLink, hosts.deXhttpHost);
-    const allLinks = rawAllLinks.map((l) => overrideVlessXhttpHost(l, hosts.deXhttpHost));
+    // H1 leaves public_host empty on custom Hysteria 2 inbounds and falls back to the
+    // node's direct h1cloud domain, which times out from Russia. Reuse the working
+    // XHTTP public host (or optional app_config.node_hosts.de_hy2_host override).
+    const hy2TargetHost = hosts.deHy2Host || extractLinkHost(link);
+    const allLinks = rawAllLinks.map((l) => {
+      if (l.startsWith("hysteria2://") || l.startsWith("hy2://")) {
+        return hy2TargetHost ? overrideHysteria2Host(l, hy2TargetHost) : l;
+      }
+      return overrideVlessXhttpHost(l, hosts.deXhttpHost);
+    });
     return {
       link,
       links: allLinks,
