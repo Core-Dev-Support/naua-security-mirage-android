@@ -53,6 +53,7 @@ import {
 } from "./lib/store.ts";
 import { h1EnsureNode } from "../_shared/h1panel.ts";
 import { germanyEnsureNode } from "../_shared/germany-panel.ts";
+import { finlandEnsureNode } from "../_shared/finland-panel.ts";
 import { subscriptionSignature } from "./lib/subscription.ts";
 import { friendsToMilestone } from "./lib/referral.ts";
 import {
@@ -2296,8 +2297,8 @@ async function grantSubscription(targetInput: string | number, days: number): Pr
     }, { onConflict: "tg_id" });
   }
 
-  // 2. Сразу продлеваем на панелях серверов (Нидерланды + Турция + Германия)
-  let nodeSync = "Нидерланды, Турция и Германия синхронизированы";
+  // 2. Сразу продлеваем на панелях серверов (Нидерланды + Турция + Германия + Финляндия)
+  let nodeSync = "Нидерланды, Турция, Германия и Финляндия синхронизированы";
   const syncErrors: string[] = [];
   try {
     if (target.email) {
@@ -2336,6 +2337,13 @@ async function grantSubscription(targetInput: string | number, days: number): Pr
         await germanyEnsureNode(target.email, expiry);
       } catch (errDe) {
         syncErrors.push(`Германия: ${errDe instanceof Error ? errDe.message : String(errDe)}`);
+      }
+
+      // 2d. Финляндия (H1 / finland-panel)
+      try {
+        await finlandEnsureNode(target.email, expiry);
+      } catch (errFi) {
+        syncErrors.push(`Финляндия: ${errFi instanceof Error ? errFi.message : String(errFi)}`);
       }
     }
   } catch (err) {
@@ -2398,6 +2406,7 @@ async function revokeSubscription(targetInput: string | number, days = 0): Promi
       if (target.email) {
         await h1EnsureNode(target.email, next);
         await germanyEnsureNode(target.email, next);
+        await finlandEnsureNode(target.email, next);
       }
     } catch (_) {}
 

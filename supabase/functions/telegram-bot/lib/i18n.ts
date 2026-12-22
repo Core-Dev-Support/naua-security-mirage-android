@@ -48,7 +48,7 @@ const ru: Record<string, string> = {
   "welcome.quote":
     "<b>Что это такое?</b>\n\n" +
     "<b>Личный VPN-сервис: надежное шифрование интернет-соединения, безопасность в публичных сетях Wi-Fi и защита данных. Стабильное соединение на высокой скорости без задержек.</b>\n\n" +
-    "<b>🇳🇱 Нидерланды, 🇹🇷 Турция и 🇩🇪 Германия в одной подписке. Протоколы XHTTP и Hysteria 2. Безлимитный трафик.\n" +
+    "<b>🇳🇱 Нидерланды, 🇹🇷 Турция, 🇩🇪 Германия и 🇫🇮 Финляндия в одной подписке. Протоколы XHTTP и Hysteria 2. Безлимитный трафик.\n" +
     "Одна подписка — и для бота, и для приложения.</b>",
   "welcome.hint":
     "🔐 Войди через Google — это привяжет подписку к этому Telegram. " +
@@ -59,7 +59,7 @@ const ru: Record<string, string> = {
   "menu.greeting": "👋 <b>Привет{comma} {name}!</b> ✌️",
   "menu.greeting.plain": "👋 <b>Привет!</b> ✌️",
   "menu.body":
-    "🔗 Три узла — Нидерланды, Турция и Германия (XHTTP и Hysteria 2). Одна подписка на бота и приложение.\n\n" +
+    "🔗 Четыре узла — Нидерланды, Турция, Германия и Финляндия (XHTTP и Hysteria 2). Одна подписка на бота и приложение.\n\n" +
     "🆔 Твой ID: <code>{id}</code>\n\n{status}",
   "menu.choose": "Выбери нужное действие:",
   "menu.status.none": "💳 Статус: 🔴 Нет подписки",
@@ -142,10 +142,10 @@ const ru: Record<string, string> = {
   // --- подключение ---
   "connect.title": "🔗 <b>Подключение</b>",
   "connect.need_login":
-    "Сначала войди через Google — тогда подтянутся твои узлы (Нидерланды, Турция и Германия) и действующая подписка.",
+    "Сначала войди через Google — тогда подтянутся твои узлы (Нидерланды, Турция, Германия и Финляндия) и действующая подписка.",
   "connect.text":
     "<blockquote><b>Что это:</b> одна ссылка с твоими VPN-узлами. Открываешь её в Hiddify, Happ или в приложении — и трафик идёт через личный узел.\n\n" +
-    "Сейчас в ссылке узлы с трёх локаций: 🇳🇱 Нидерланды, 🇹🇷 Турция и 🇩🇪 Германия (протоколы XHTTP и Hysteria 2). " +
+    "Сейчас в ссылке узлы с четырёх локаций: 🇳🇱 Нидерланды, 🇹🇷 Турция, 🇩🇪 Германия и 🇫🇮 Финляндия (протоколы XHTTP и Hysteria 2). " +
     "Подписка одна и та же для бота и приложения.</blockquote>",
   "connect.open": "🚀 Открыть подписку (Happ / Hiddify)",
   "connect.copy": "📋 Скопировать ссылку",
@@ -157,7 +157,7 @@ const ru: Record<string, string> = {
   "sub.title_short": "💳 Подписка",
   "sub.intro":
     "<b>📦 Что входит:</b>\n\n" +
-    "• 🇳🇱 Нидерланды, 🇹🇷 Турция и 🇩🇪 Германия — все платные узлы, протоколы XHTTP и Hysteria 2;\n" +
+    "• 🇳🇱 Нидерланды, 🇹🇷 Турция, 🇩🇪 Германия и 🇫🇮 Финляндия — все платные узлы, протоколы XHTTP и Hysteria 2;\n" +
     "• ♾ безлимитный трафик и высокая стабильная скорость;\n" +
     "• 🔗 одна ссылка на узлы: работает в Hiddify, Happ и в приложении;\n" +
     "• 📱 подписка общая для бота и приложения — платишь один раз, пользуешься везде.",
@@ -297,6 +297,7 @@ const ru: Record<string, string> = {
     "🇳🇱 <b>Нидерланды</b> — 🟢 Онлайн\n<i>Протоколы: XHTTP (Reality), Hysteria 2</i>\n\n" +
     "🇹🇷 <b>Турция</b> — 🟢 Онлайн\n<i>Протоколы: XHTTP (Reality), Hysteria 2</i>\n\n" +
     "🇩🇪 <b>Германия</b> — 🟢 Онлайн\n<i>Протоколы: XHTTP (Reality), Hysteria 2</i>\n\n" +
+    "🇫🇮 <b>Финляндия</b> — 🟢 Онлайн\n<i>Протоколы: XHTTP (Reality), Hysteria 2</i>\n\n" +
     "✅ Выделенные узлы работают в штатном режиме. Доступны оба протокола.",
   "status.refresh": "🔄 Обновить статус",
 
@@ -367,7 +368,7 @@ const en: Record<string, string> = {
   "welcome.quote":
     "<b>What is this?</b>\n\n" +
     "<b>Personal VPN service: strong traffic encryption, personal data protection and cybersecurity on public Wi-Fi networks. Stable high-speed connection without delays.</b>\n\n" +
-    "<b>🇳🇱 Netherlands, 🇹🇷 Turkey and 🇩🇪 Germany in one subscription. XHTTP and Hysteria 2 protocols. Unlimited traffic.\n" +
+    "<b>🇳🇱 Netherlands, 🇹🇷 Turkey, 🇩🇪 Germany and 🇫🇮 Finland in one subscription. XHTTP and Hysteria 2 protocols. Unlimited traffic.\n" +
     "One subscription — for the bot and for the app.</b>",
   "welcome.hint":
     "🔐 Sign in with Google to link your subscription to this Telegram account. " +
@@ -378,7 +379,7 @@ const en: Record<string, string> = {
   "menu.greeting": "👋 <b>Hi{comma} {name}!</b> ✌️",
   "menu.greeting.plain": "👋 <b>Hi!</b> ✌️",
   "menu.body":
-    "🔗 Three nodes — Netherlands, Turkey and Germany (XHTTP and Hysteria 2). One subscription for the bot and the app.\n\n" +
+    "🔗 Four nodes — Netherlands, Turkey, Germany and Finland (XHTTP and Hysteria 2). One subscription for the bot and the app.\n\n" +
     "🆔 Your ID: <code>{id}</code>\n\n{status}",
   "menu.choose": "Pick what you need:",
   "menu.status.none": "💳 Status: 🔴 No subscription",
@@ -463,10 +464,10 @@ const en: Record<string, string> = {
   // --- connect ---
   "connect.title": "🔗 <b>Connect</b>",
   "connect.need_login":
-    "Sign in with Google first — that pulls in your nodes (Netherlands, Turkey and Germany) and your active subscription.",
+    "Sign in with Google first — that pulls in your nodes (Netherlands, Turkey, Germany and Finland) and your active subscription.",
   "connect.text":
     "<blockquote><b>What is this:</b> a single link with your VPN nodes. Open it in Hiddify, Happ or the app and your traffic goes through a private node.\n\n" +
-    "The link holds nodes from three locations: 🇳🇱 Netherlands, 🇹🇷 Turkey and 🇩🇪 Germany (XHTTP and Hysteria 2 protocols). " +
+    "The link holds nodes from four locations: 🇳🇱 Netherlands, 🇹🇷 Turkey, 🇩🇪 Germany and 🇫🇮 Finland (XHTTP and Hysteria 2 protocols). " +
     "The bot and the app share the same subscription.</blockquote>",
   "connect.open": "🚀 Open subscription (Happ / Hiddify)",
   "connect.copy": "📋 Copy the link",
@@ -478,7 +479,7 @@ const en: Record<string, string> = {
   "sub.title_short": "💳 Subscription",
   "sub.intro":
     "<b>What you get:</b>\n\n" +
-    "• 🇳🇱 Netherlands, 🇹🇷 Turkey and 🇩🇪 Germany — all paid nodes (XHTTP and Hysteria 2);\n" +
+    "• 🇳🇱 Netherlands, 🇹🇷 Turkey, 🇩🇪 Germany and 🇫🇮 Finland — all paid nodes (XHTTP and Hysteria 2);\n" +
     "• ♾ unlimited traffic and high-speed stable connection;\n" +
     "• 🔗 a single node link that works in Hiddify, Happ and the app;\n" +
     "• 📱 one subscription for the bot and the app — pay once, use it everywhere.",
@@ -619,6 +620,7 @@ const en: Record<string, string> = {
     "🇳🇱 <b>Netherlands</b> — 🟢 Online\n<i>Protocols: XHTTP (Reality), Hysteria 2</i>\n\n" +
     "🇹🇷 <b>Turkey</b> — 🟢 Online\n<i>Protocols: XHTTP (Reality), Hysteria 2</i>\n\n" +
     "🇩🇪 <b>Germany</b> — 🟢 Online\n<i>Protocols: XHTTP (Reality), Hysteria 2</i>\n\n" +
+    "🇫🇮 <b>Finland</b> — 🟢 Online\n<i>Protocols: XHTTP (Reality), Hysteria 2</i>\n\n" +
     "✅ Dedicated nodes are operating normally. Both protocols are active.",
   "status.refresh": "🔄 Refresh Status",
 

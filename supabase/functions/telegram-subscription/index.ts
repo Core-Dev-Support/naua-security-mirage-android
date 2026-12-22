@@ -37,6 +37,7 @@ const CONNECT_PAGE_URL = Deno.env.get("CONNECT_PAGE_URL") ||
 // панелей вроде «mrge_<почта>_<хэш>».
 import { h1EnsureNode } from "../_shared/h1panel.ts";
 import { germanyEnsureNode } from "../_shared/germany-panel.ts";
+import { finlandEnsureNode } from "../_shared/finland-panel.ts";
 import { overrideVlessXhttpHost, resolveNodeHosts } from "../_shared/node-hosts.ts";
 
 type PaidNodeConfig = {
@@ -51,6 +52,7 @@ const DEFAULT_PAID_NODES: PaidNodeConfig[] = [
   { id: "premium_france", kind: "france", label: "Нидерланды", configFunction: "france-config", sort: 10 },
   { id: "premium_belarus", kind: "turkey", label: "Турция", configFunction: "belarus-config", sort: 20 },
   { id: "premium_germany", kind: "vless", label: "Германия", configFunction: "germany-config", sort: 30 },
+  { id: "premium_finland", kind: "vless", label: "Финляндия", configFunction: "finland-config", sort: 40 },
 ];
 
 // loadPaidNodes — каталог платных узлов из app_config.
@@ -423,6 +425,9 @@ function formatNodeLabel(node: PaidNodeConfig, rawLink: string): string {
   if (node.kind === "germany" || node.id === "premium_germany") {
     return `🇩🇪 Германия${protoSuffix}`;
   }
+  if (node.kind === "finland" || node.id === "premium_finland") {
+    return `🇫🇮 Финляндия${protoSuffix}`;
+  }
   const flag = node.kind === "belarus" ? "🇧🇾" : node.kind === "turkey" ? "🇹🇷" : "🇳🇱";
   return `${flag} ${node.label}${protoSuffix}`;
 }
@@ -679,6 +684,19 @@ serve(async (req) => {
           }
         }
 
+        // Для Финляндии зовём панель FI напрямую: отдаёт VLESS XHTTP Reality и Hysteria 2.
+        if (node.configFunction === "finland-config" && resolvedEmail && hasPaid) {
+          try {
+            const ensured = await finlandEnsureNode(resolvedEmail, subscription?.paid_until ?? null);
+            return {
+              node,
+              result: { link: ensured.link, links: ensured.links, uuid: ensured.uuid },
+            };
+          } catch (e) {
+            console.warn("finlandEnsureNode direct call failed, fallback to fetchNode/stored", e);
+          }
+        }
+
         // Для Турции зовём edge-функцию с сервисным ключом (надежно, не зависит от сессии Google)
         if (node.configFunction === "belarus-config" && resolvedEmail && hasPaid) {
           try {
@@ -727,6 +745,8 @@ serve(async (req) => {
           ? nodeHosts.trXhttpHost
           : (node.kind === "germany" || node.id === "premium_germany")
           ? nodeHosts.deXhttpHost
+          : (node.kind === "finland" || node.id === "premium_finland")
+          ? nodeHosts.fiXhttpHost
           : "";
 
       for (const rawLink of rawLinks) {
