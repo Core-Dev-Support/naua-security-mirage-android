@@ -236,6 +236,50 @@ export class Telegram {
     }
   }
 
+  // sendBroadcastMessage sends a broadcast with HTML formatting first; if
+  // Telegram rejects the markup (HTTP 400 parse error), retries once as plain
+  // text so links with '&' or '<'/'>' never fail for all recipients.
+  async sendBroadcastMessage(
+    chatId: number,
+    text: string,
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!this.#token) return { ok: false, error: "BOT_TOKEN not configured" };
+    const clean = text.trim();
+    if (!clean) return { ok: false, error: "empty text" };
+
+    const sendWith = async (parseMode: "HTML" | null) => {
+      const payload: Record<string, unknown> = {
+        chat_id: chatId,
+        text: clean,
+        disable_web_page_preview: true,
+        link_preview_options: { is_disabled: true },
+      };
+      if (parseMode) payload.parse_mode = parseMode;
+      const response = await this.post("sendMessage", payload);
+      if (response.ok) return { ok: true as const, status: response.status, body: "" };
+      return { ok: false as const, status: response.status, body: await response.text() };
+    };
+
+    try {
+      const first = await sendWith("HTML");
+      if (first.ok) return { ok: true };
+      const isParseError = first.status === 400 &&
+        /can't parse entities|unsupported start tag|unexpected end tag|unclosed/i.test(first.body);
+      if (isParseError) {
+        console.warn("[telegram.sendBroadcastMessage] HTML parse error, retrying plain text:", first.body);
+        const retry = await sendWith(null);
+        if (retry.ok) return { ok: true };
+        return { ok: false, error: `HTTP ${retry.status}: ${retry.body.slice(0, 160)}` };
+      }
+      console.warn(`[telegram.sendBroadcastMessage] HTTP ${first.status}: ${first.body}`);
+      return { ok: false, error: `HTTP ${first.status}: ${first.body.slice(0, 160)}` };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("[telegram.sendBroadcastMessage] network error:", msg);
+      return { ok: false, error: msg };
+    }
+  }
+
   // sendReplyKeyboard отправляет нижнюю текстовую клавиатуру (ReplyKeyboardMarkup).
   async sendReplyKeyboard(
     chatId: number,

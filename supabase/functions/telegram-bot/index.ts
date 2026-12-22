@@ -15,6 +15,7 @@ import {
 import type { BotContext } from "./lib/store.ts";
 import {
   BROADCAST_CHUNK,
+  BROADCAST_QUEUE_ID,
   addTicketMessage,
   advanceBroadcast,
   broadcastRecipients,
@@ -89,8 +90,8 @@ import { timingSafeEqual } from "../_shared/security.ts";
 // общей таблице subscriptions. Поэтому вход в боте и вход в приложении
 // подтягивают одно и то же.
 //
-// Ссылка подписки собирает узлы с двух разных хостеров: Швейцария (панель H1) и
-// Турция (H1Cloud) — плюс бесплатные узлы.
+// Ссылка подписки собирает узлы со всех платных локаций: Нидерланды,
+// Турция, Германия и Финляндия (XHTTP и Hysteria 2) — плюс бесплатные узлы.
 
 const TELEGRAM_TOKEN = Deno.env.get("TELEGRAM_TOKEN") || "";
 const TELEGRAM_SECRET = Deno.env.get("TELEGRAM_SECRET_TOKEN") || "";
@@ -1711,23 +1712,36 @@ async function processBroadcast(): Promise<void> {
     queue.cursor,
     BROADCAST_CHUNK,
   );
-  let sent = 0;
-  let failed = 0;
-  for (const chatId of recipients) {
-    const ok = await telegram.sendMessage(chatId, queue.text);
-    if (ok) sent++;
-    else failed++;
+  let sent = queue.sent ?? 0;
+  let failed = queue.failed ?? 0;
+  let lastError = queue.last_error ?? "";
+  const BATCH = 5;
+  for (let i = 0; i < recipients.length; i += BATCH) {
+    const slice = recipients.slice(i, i + BATCH);
+    const results = await Promise.all(
+      slice.map((chatId) => telegram.sendBroadcastMessage(chatId, queue.text)),
+    );
+    for (const r of results) {
+      if (r.ok) sent++;
+      else {
+        failed++;
+        if (r.error) lastError = r.error;
+      }
+    }
   }
   const next = queue.cursor + BROADCAST_CHUNK;
   if (recipients.length < BROADCAST_CHUNK) {
-    await finishBroadcast(queue.admin_id);
+    await finishBroadcast(queue.admin_id, sent, failed);
+    const errNote = failed > 0 && lastError
+      ? `\n\nПоследняя ошибка: <code>${escapeHtml(lastError.slice(0, 200))}</code>`
+      : "";
     await telegram.sendMessage(
       queue.admin_id,
-      `✅ <b>Рассылка завершена</b>\n\nОтправлено: ${sent}\nОшибок: ${failed}`,
+      `✅ <b>Рассылка завершена</b>\n\nОтправлено: <b>${sent}</b>\nОшибок: <b>${failed}</b>${errNote}`,
     );
     return;
   }
-  await advanceBroadcast(next);
+  await advanceBroadcast(next, sent, failed, lastError);
 }
 
 // ===================== Крон =====================
@@ -1773,7 +1787,11 @@ async function runCron(): Promise<void> {
   // Чистка старых состояний и попыток входа.
   const cutoff = new Date(Date.now() - 60 * 60_000).toISOString();
   await supabase().from("telegram_oauth_attempts").delete().lt("created_at", cutoff);
-  await supabase().from("bot_state").delete().lt("updated_at", cutoff);
+  await supabase()
+    .from("bot_state")
+    .delete()
+    .neq("chat_id", BROADCAST_QUEUE_ID)
+    .lt("updated_at", cutoff);
 
   // Рассылка продвигается на каждом тике.
   await processBroadcast();
@@ -2556,13 +2574,26 @@ async function handleCommand(
       break;
     case "/broadcast": {
       if (!argument) {
-        await telegram.sendMessage(chatId, "Использование: /broadcast <текст>");
+        await setState(chatId, "broadcast_text");
+        await telegram.sendMessage(
+          chatId,
+          "📢 <b>Рассылка</b>\n\nОтправь текст сообщения для рассылки (можно использовать HTML: &lt;b&gt;, &lt;i&gt;, &lt;a href=\"...\"&gt;).",
+        );
         break;
       }
-      await setState(chatId, "broadcast_text");
+      const count = await countRecipients(ADMIN_ID);
+      await setState(chatId, "broadcast_confirm", { text: argument });
       await telegram.sendMessage(
         chatId,
-        "📢 <b>Рассылка</b>\n\nОтправь текст сообщения для рассылки.",
+        `📢 <b>Рассылка</b>\n\nТекст:\n<blockquote>${
+          escapeHtml(argument)
+        }</blockquote>\n\nБудет отправлено <b>${count}</b> пользователям.\n\nПодтверди или отмени:`,
+        [
+          [
+            { text: "✅ Подтвердить", callback_data: "confirm_broadcast" },
+            { text: "❌ Отмена", callback_data: "cancel" },
+          ],
+        ],
       );
       break;
     }
@@ -3236,19 +3267,45 @@ async function handleCallback(callback: CallbackQuery): Promise<void> {
     case data === "confirm_broadcast": {
       const state = await getState(chatId);
       await clearState(chatId);
-      if (state?.state === "broadcast_confirm") {
-        const total = await enqueueBroadcast(chatId, String(state.data?.text ?? ""));
-        if (total < 0) {
-          await renderScreen(chatId, messageId, "❌ Не удалось поставить рассылку в очередь.", adminBackButtons());
-          break;
-        }
+      if (state?.state !== "broadcast_confirm") {
         await renderScreen(
           chatId,
           messageId,
-          `✅ Рассылка поставлена в очередь: <b>${total}</b> получателей.`,
+          "❌ Черновик рассылки устарел или не найден. Открой «Рассылка» заново.",
           adminBackButtons(),
         );
+        break;
+      }
+      const bodyText = String(state.data?.text ?? "").trim();
+      if (!bodyText) {
+        await renderScreen(chatId, messageId, "❌ Текст рассылки пуст.", adminBackButtons());
+        break;
+      }
+      const total = await enqueueBroadcast(chatId, bodyText);
+      if (total < 0) {
+        await renderScreen(chatId, messageId, "❌ Не удалось поставить рассылку в очередь.", adminBackButtons());
+        break;
+      }
+      if (total === 0) {
+        await finishBroadcast(chatId, 0, 0);
+        await renderScreen(chatId, messageId, "⚠️ Получателей для рассылки не найдено (0).", adminBackButtons());
+        break;
+      }
+      await renderScreen(
+        chatId,
+        messageId,
+        `✅ Рассылка поставлена в очередь: <b>${total}</b> получателей. Начинаю отправку…`,
+        adminBackButtons(),
+      );
+      try {
         await processBroadcast();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("confirm_broadcast processBroadcast failed:", msg);
+        await telegram.sendMessage(
+          ADMIN_ID,
+          `⚠️ <b>Ошибка при отправке рассылки:</b>\n<code>${escapeHtml(msg.slice(0, 400))}</code>`,
+        );
       }
       break;
     }
@@ -3385,8 +3442,8 @@ serve(async (req) => {
   // Рассылка продвигается на каждом вызове.
   try {
     await processBroadcast();
-  } catch {
-    // Рассылка не должна ломать ответ Telegram.
+  } catch (err) {
+    console.error("processBroadcast background error:", err instanceof Error ? err.message : err);
   }
 
   return new Response("ok", { status: 200 });

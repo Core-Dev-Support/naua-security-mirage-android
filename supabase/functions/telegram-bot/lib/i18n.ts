@@ -113,7 +113,7 @@ const ru: Record<string, string> = {
   "google.start":
     "🔐 <b>Вход через Google</b>\n\n" +
     "<blockquote><b>Что это:</b> вход через Google-аккаунт. Он связывает бота и приложение: один вход — и подписка с узлами везде.</blockquote>\n\n" +
-    "Нажми «Войти в Google-аккаунт» — и подписка с узлами (Нидерланды и Турция) приедет сюда же.\n\n<i>Тем же аккаунтом потом войдёшь в приложение — всё подтянется само.</i>",
+    "Нажми «Войти в Google-аккаунт» — и подписка с узлами (Нидерланды, Турция, Германия и Финляндия) приедет сюда же.\n\n<i>Тем же аккаунтом потом войдёшь в приложение — всё подтянется само.</i>",
   "google.continue": "🔐 Войти в Google-аккаунт",
   "google.linked": "✅ <b>Готово!</b> Аккаунт {email} привязан.",
   "google.linked.app":
@@ -134,7 +134,7 @@ const ru: Record<string, string> = {
   "google.error.default":
     "Не получилось войти через Google. Попробуй ещё раз.",
   "google.logout.question":
-    "🚪 <b>Выйти из Google-аккаунта?</b>\n\nБот перестанет видеть твои узлы (Нидерланды и Турция) и подписку.\n\nСам Google-аккаунт не пострадает: в приложении этим же аккаунтом по-прежнему можно войти.",
+    "🚪 <b>Выйти из Google-аккаунта?</b>\n\nБот перестанет видеть твои узлы (Нидерланды, Турция, Германия и Финляндия) и подписку.\n\nСам Google-аккаунт не пострадает: в приложении этим же аккаунтом по-прежнему можно войти.",
   "google.logout.done.short": "🚪 <b>Готово.</b>\n\nАккаунт {email} отвязан от Telegram.",
   "google.logout.absent": "🚪 Google-аккаунт и так не был привязан.",
   "google.already": "🔐 Google-аккаунт и так не привязан.",
@@ -435,7 +435,7 @@ const en: Record<string, string> = {
   "google.start":
     "🔐 <b>Sign in with Google</b>\n\n" +
     "<blockquote><b>What is this:</b> signing in with a Google account. It links the bot and the app: one sign-in — and your subscription with its nodes everywhere.</blockquote>\n\n" +
-    "Tap “Sign in with Google” and your subscription with its nodes (Netherlands and Turkey) will show up right here.\n\n<i>Later you sign in to the app with the same account — everything pulls in on its own.</i>",
+    "Tap “Sign in with Google” and your subscription with its nodes (Netherlands, Turkey, Germany and Finland) will show up right here.\n\n<i>Later you sign in to the app with the same account — everything pulls in on its own.</i>",
   "google.continue": "🔐 Sign in with Google",
   "google.linked": "✅ <b>All set!</b> Account {email} is linked.",
   "google.linked.app":
@@ -456,7 +456,7 @@ const en: Record<string, string> = {
   "google.error.default":
     "We could not sign you in with Google. Please try again.",
   "google.logout.question":
-    "🚪 <b>Sign out of the Google account?</b>\n\nThe bot will no longer see your nodes (Netherlands and Turkey) or your subscription.\n\nYour Google account itself is not affected: you can still sign in to the app with it.",
+    "🚪 <b>Sign out of the Google account?</b>\n\nThe bot will no longer see your nodes (Netherlands, Turkey, Germany and Finland) or your subscription.\n\nYour Google account itself is not affected: you can still sign in to the app with it.",
   "google.logout.done.short": "🚪 <b>All set.</b>\n\nAccount {email} is unlinked from Telegram.",
   "google.logout.absent": "🚪 No Google account was linked in the first place.",
   "google.already": "🔐 No Google account is linked.",

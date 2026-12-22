@@ -525,6 +525,9 @@ export type BroadcastQueue = {
   text: string;
   cursor: number;
   total: number;
+  sent?: number;
+  failed?: number;
+  last_error?: string;
   admin_id: number;
   done: boolean;
 };
@@ -547,7 +550,7 @@ export async function enqueueBroadcast(
   const { error } = await db().from("bot_state").upsert({
     chat_id: BROADCAST_QUEUE_ID,
     state: "broadcast",
-    data: { text, cursor: 0, total, admin_id: adminId, done: false },
+    data: { text, cursor: 0, total, sent: 0, failed: 0, admin_id: adminId, done: false },
     updated_at: new Date().toISOString(),
   }, { onConflict: "chat_id" });
   if (error) return -1;
@@ -583,20 +586,35 @@ export async function broadcastRecipients(
   return ((data as { id: number }[]) ?? []).map((row) => row.id);
 }
 
-export async function advanceBroadcast(cursor: number): Promise<void> {
+export async function advanceBroadcast(
+  cursor: number,
+  sent: number,
+  failed: number,
+  lastError = "",
+): Promise<void> {
   await db().from("bot_state").update({
-    data: { ...(await readRawQueue()), cursor },
+    data: {
+      ...(await readRawQueue()),
+      cursor,
+      sent,
+      failed,
+      last_error: lastError,
+    },
     updated_at: new Date().toISOString(),
   }).eq("chat_id", BROADCAST_QUEUE_ID);
 }
 
-export async function finishBroadcast(adminId: number): Promise<void> {
+export async function finishBroadcast(
+  adminId: number,
+  sent = 0,
+  failed = 0,
+): Promise<void> {
   const raw = await readRawQueue();
   await db().from("bot_state").update({
-    data: { ...(raw ?? {}), done: true },
+    data: { ...(raw ?? {}), sent, failed, done: true },
     updated_at: new Date().toISOString(),
   }).eq("chat_id", BROADCAST_QUEUE_ID);
-  await logAdmin(adminId, "broadcast", 0, "рассылка завершена");
+  await logAdmin(adminId, "broadcast", 0, `рассылка завершена (${sent} ok, ${failed} err)`);
 }
 
 async function readRawQueue(): Promise<BroadcastQueue | null> {
