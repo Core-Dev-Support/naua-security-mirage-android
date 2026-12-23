@@ -1355,6 +1355,9 @@ class SupabaseManager private constructor() {
             when (val cfg = fetchFranceConfig()) {
                 is FranceConfigResult.Key -> {
                     serverReached = true
+                    if (cfg.links.isNotEmpty()) {
+                        persistFranceLinks(cfg.links)
+                    }
                     val clientUuid = cfg.clientUuid.ifBlank {
                         extractUuidFromVless(cfg.vlessKey) ?: cachedSub?.clientUuid.orEmpty()
                     }

@@ -424,7 +424,7 @@ class MirageVpnService : VpnService() {
                     stopVpn(cancelConnectionJob = false)
                     return@launch
                 }
-                val (workingServer, _) = tunnelAttempt
+                val (workingServer, coreStarted) = tunnelAttempt
                 if (workingServer == null) {
                     if (isBelarusPlan) {
                         NodeEventStore.record(
@@ -438,7 +438,8 @@ class MirageVpnService : VpnService() {
                         AppLogger.e(TAG, "Подключение невозможно: включена системная блокировка сети без VPN")
                         AppLogger.onUserMessage(getString(R.string.vpn_error_lockdown))
                     } else if (isPaidPlan) {
-                        AppLogger.e(TAG, "Платный узел не подтвердил передачу трафика — VPN отключается.")
+                        val reason = if (coreStarted) "ядро запущено, но трафик не подтверждён" else "ядро Xray не запустилось"
+                        AppLogger.e(TAG, "Платный узел (${selectedServer.protocol}/${selectedServer.network}) недоступен ($reason) — VPN отключается.")
                         AppLogger.onUserMessage(getString(R.string.paid_unavailable_retry))
                     } else {
                         AppLogger.e(TAG, "Ни один узел не подтвердил передачу трафика — VPN отключается.")
@@ -814,7 +815,7 @@ class MirageVpnService : VpnService() {
                 serviceScope.launch { checkEndpointReachability(server) }
             }
 
-            val isFirstCandidate = (index == 0)
+            val isFirstCandidate = (index == 0) && !server.isHysteria2
             val result = attemptTunnel(server, pfd, fastTrack = isFirstCandidate)
             coreStarted = coreStarted || result.coreStarted
             if (!isCurrentTunnel(pfd)) return null to coreStarted
@@ -998,6 +999,8 @@ class MirageVpnService : VpnService() {
 
      
     private fun applyFingerprintPreference(server: VlessServer): VlessServer {
+        // uTLS fingerprints apply to Reality/TCP TLS, not Hysteria 2 QUIC.
+        if (server.isHysteria2) return server
         val proven = settingsRepository.franceFingerprintOverride ?: return server
         if (server.fingerprint.equals(proven, ignoreCase = true)) return server
         return server.copy(fingerprint = proven).also {
@@ -1155,10 +1158,17 @@ class MirageVpnService : VpnService() {
         pickDnsAutomatically()
         AppLogger.i(
             TAG,
-            "Xray candidate ${server.tag}: network=${server.network}, security=${server.security}, " +
-                "pbk_present=${server.publicKey.isNotBlank()}, sni_present=${server.serverName.isNotBlank()}, " +
-                "sid_present=${server.shortId.isNotBlank()}, flow=${if (server.flow.isBlank()) "flowless" else "vision"}" +
-                ", fp=${server.fingerprint}"
+            if (server.isHysteria2) {
+                "Xray candidate ${server.tag}: protocol=hysteria2, network=${server.network}, " +
+                    "security=${server.security}, sni_present=${server.serverName.isNotBlank()}, " +
+                    "pin_present=${server.pinSha256.isNotBlank()}, obfs=${server.obfs.ifBlank { "none" }}, " +
+                    "obfs_pw_present=${server.obfsPassword.isNotBlank()}"
+            } else {
+                "Xray candidate ${server.tag}: network=${server.network}, security=${server.security}, " +
+                    "pbk_present=${server.publicKey.isNotBlank()}, sni_present=${server.serverName.isNotBlank()}, " +
+                    "sid_present=${server.shortId.isNotBlank()}, flow=${if (server.flow.isBlank()) "flowless" else "vision"}" +
+                    ", fp=${server.fingerprint}"
+            }
         )
         val (started, errorMsg) = xrayController?.startXray(server, resolveXrayTunFd(pfd), currentTunMtu()) ?: Pair(false, "Unknown Error")
         if (!isCurrentTunnel(pfd)) {

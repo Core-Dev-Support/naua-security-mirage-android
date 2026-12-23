@@ -81,55 +81,39 @@ class PingRepository {
         }
 
         if (server.isHysteria2) {
-            // Узел работает на Hysteria 2 (UDP/QUIC): опрашиваем через QUIC UDP probe
+            // Hysteria 2 runs over UDP/QUIC (often wrapped with Salamander obfuscation).
+            // Never fall back to TCP/443: that only probes XHTTP/nginx and falsely reports
+            // Hysteria 2 as reachable even when UDP/QUIC is blocked or misconfigured.
             var datagramSocket: java.net.DatagramSocket? = null
             try {
                 datagramSocket = java.net.DatagramSocket()
                 datagramProtector(datagramSocket)
                 datagramSocket.soTimeout = timeoutMs.coerceAtLeast(400)
+                val quicProbe = com.naua_security_mirage.app.vpn.SalamanderObfuscator.buildQuicVersionProbe()
+                val payload = if (
+                    server.obfs.equals("salamander", ignoreCase = true) &&
+                    server.obfsPassword.length >= com.naua_security_mirage.app.vpn.SalamanderObfuscator.MIN_PSK_LENGTH
+                ) {
+                    com.naua_security_mirage.app.vpn.SalamanderObfuscator.obfuscate(quicProbe, server.obfsPassword)
+                } else {
+                    quicProbe
+                }
                 val start = System.currentTimeMillis()
                 datagramSocket.connect(InetSocketAddress(target, server.port))
-                // QUIC Initial datagram MUST be >= 1200 bytes per RFC 9000 (shorter packets are dropped by quic-go)
-                val quicProbe = ByteArray(1200)
-                quicProbe[0] = 0xc0.toByte()
-                quicProbe[1] = 0x1a.toByte()
-                quicProbe[2] = 0x2a.toByte()
-                quicProbe[3] = 0x3a.toByte()
-                quicProbe[4] = 0x4a.toByte()
-                quicProbe[5] = 0x08.toByte()
-                for (i in 1..8) { quicProbe[5 + i] = i.toByte() }
-                val packet = java.net.DatagramPacket(quicProbe, quicProbe.size, target, server.port)
+                val packet = java.net.DatagramPacket(payload, payload.size, target, server.port)
                 datagramSocket.send(packet)
                 val buffer = ByteArray(1500)
                 val responsePacket = java.net.DatagramPacket(buffer, buffer.size)
                 datagramSocket.receive(responsePacket)
                 val duration = System.currentTimeMillis() - start
-                if (duration > 0) return@withTimeoutOrNull duration
+                return@withTimeoutOrNull if (duration > 0) duration else 1L
             } catch (_: Exception) {
-                // Если UDP-ответ не получен (обфускация salamander или UDP-фильтрация),
-                // проверяем задержку до того же сервера через TCP (порт 443)
+                return@withTimeoutOrNull null
             } finally {
                 try {
                     datagramSocket?.close()
                 } catch (_: Throwable) {}
             }
-
-            val tcpPort = if (server.port != 443) 443 else server.port
-            var socket: Socket? = null
-            try {
-                socket = Socket()
-                socketProtector(socket)
-                val start = System.currentTimeMillis()
-                socket.connect(InetSocketAddress(target, tcpPort), timeoutMs)
-                val duration = System.currentTimeMillis() - start
-                return@withTimeoutOrNull if (duration > 0) duration else 1L
-            } catch (_: Exception) {
-            } finally {
-                try {
-                    socket?.close()
-                } catch (_: Throwable) {}
-            }
-            return@withTimeoutOrNull null
         }
 
         // Попытка TCP connect (для VLESS Reality, XHTTP, TCP)

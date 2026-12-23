@@ -214,34 +214,38 @@ class XrayVpnController(private val vpnService: VpnService) {
             val root = JsonParser.parseString(configJson).asJsonObject
             val outbounds = root.getAsJsonArray("outbounds") ?: return
             val proxy = outbounds.firstOrNull()?.asJsonObject ?: return
-            val vnext = proxy.getAsJsonObject("settings")?.getAsJsonArray("vnext")?.firstOrNull()?.asJsonObject
-            val user = vnext?.getAsJsonArray("users")?.firstOrNull()?.asJsonObject
-            val stream = proxy.getAsJsonObject("streamSettings")
-            val reality = stream?.getAsJsonObject("realitySettings")
-            val tcp = stream?.getAsJsonObject("tcpSettings")
-
             val tunInbound = root.getAsJsonArray("inbounds")?.map { it.asJsonObject }
                 ?.firstOrNull { it.get("protocol")?.asString == "tun" }
             val tunMtu = tunInbound?.getAsJsonObject("settings")?.get("MTU")?.asString ?: "absent"
-            val fingerprintOf: (String?) -> String = { value ->
-                if (value.isNullOrEmpty()) "absent" else "len=${value.length};sha=${sha(value).take(12)}"
+
+            if (proxy.get("protocol")?.asString.equals("hysteria", ignoreCase = true)) {
+                AppLogger.i(TAG, Hysteria2ConfigBuilder.redactedSummary(proxy, tunMtu))
+            } else {
+                val vnext = proxy.getAsJsonObject("settings")?.getAsJsonArray("vnext")?.firstOrNull()?.asJsonObject
+                val user = vnext?.getAsJsonArray("users")?.firstOrNull()?.asJsonObject
+                val stream = proxy.getAsJsonObject("streamSettings")
+                val reality = stream?.getAsJsonObject("realitySettings")
+                val tcp = stream?.getAsJsonObject("tcpSettings")
+                val fingerprintOf: (String?) -> String = { value ->
+                    if (value.isNullOrEmpty()) "absent" else "len=${value.length};sha=${sha(value).take(12)}"
+                }
+                AppLogger.i(
+                    TAG,
+                    "Config shape: address=${vnext?.get("address")?.asString} port=${vnext?.get("port")?.asString} " +
+                        "id=${fingerprintOf(user?.get("id")?.asString)} flow=${user?.get("flow")?.asString ?: "absent"} " +
+                        "level=${user?.get("level")?.asString ?: "absent"} " +
+                        "network=${stream?.get("network")?.asString} security=${stream?.get("security")?.asString} " +
+                        "publicKey=${fingerprintOf(reality?.get("publicKey")?.asString)} " +
+                        "serverName=${reality?.get("serverName")?.asString} " +
+                        "fingerprint=${reality?.get("fingerprint")?.asString} " +
+                        "shortId=${fingerprintOf(reality?.get("shortId")?.asString)} " +
+                        "spiderX=${fingerprintOf(reality?.get("spiderX")?.asString)} " +
+                        "headerType=${tcp?.getAsJsonObject("header")?.get("type")?.asString ?: "absent"} " +
+                        "mux=${proxy.getAsJsonObject("mux")?.get("concurrency")?.asString ?: "absent"} " +
+                        "mtu=$tunMtu " +
+                        "outboundTag=${proxy.get("tag")?.asString}"
+                )
             }
-            AppLogger.i(
-                TAG,
-                "Config shape: address=${vnext?.get("address")?.asString} port=${vnext?.get("port")?.asString} " +
-                    "id=${fingerprintOf(user?.get("id")?.asString)} flow=${user?.get("flow")?.asString ?: "absent"} " +
-                    "level=${user?.get("level")?.asString ?: "absent"} " +
-                    "network=${stream?.get("network")?.asString} security=${stream?.get("security")?.asString} " +
-                    "publicKey=${fingerprintOf(reality?.get("publicKey")?.asString)} " +
-                    "serverName=${reality?.get("serverName")?.asString} " +
-                    "fingerprint=${reality?.get("fingerprint")?.asString} " +
-                    "shortId=${fingerprintOf(reality?.get("shortId")?.asString)} " +
-                    "spiderX=${fingerprintOf(reality?.get("spiderX")?.asString)} " +
-                    "headerType=${tcp?.getAsJsonObject("header")?.get("type")?.asString ?: "absent"} " +
-                    "mux=${proxy.getAsJsonObject("mux")?.get("concurrency")?.asString ?: "absent"} " +
-                    "mtu=$tunMtu " +
-                    "outboundTag=${proxy.get("tag")?.asString}"
-            )
             val dnsBlock = root.getAsJsonObject("dns")
             AppLogger.i(
                 TAG,
@@ -300,10 +304,21 @@ class XrayVpnController(private val vpnService: VpnService) {
     fun verifyDataPlane(timeoutMs: Int = 6000): Boolean {
         val httpResult = java.util.concurrent.atomic.AtomicBoolean(false)
         val httpsResult = java.util.concurrent.atomic.AtomicBoolean(false)
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val activeSockets = java.util.concurrent.ConcurrentLinkedQueue<Socket>()
+
+        fun track(socket: Socket): Socket {
+            activeSockets.add(socket)
+            if (finished.get()) {
+                try { socket.close() } catch (_: Throwable) {}
+            }
+            return socket
+        }
 
         val httpThread = Thread {
             for ((host, port) in PROBE_TARGETS) {
-                if (probeOnce(host, port, timeoutMs)) {
+                if (finished.get() || httpResult.get() || httpsResult.get()) return@Thread
+                if (probeOnce(host, port, timeoutMs, ::track)) {
                     httpResult.set(true)
                     return@Thread
                 }
@@ -311,7 +326,8 @@ class XrayVpnController(private val vpnService: VpnService) {
         }.apply { isDaemon = true; name = "probe-http" }
 
         val httpsThread = Thread {
-            if (probeHttpsDomain(YOUTUBE_PROBE_HOST, YOUTUBE_PROBE_PORT, timeoutMs)) {
+            if (finished.get()) return@Thread
+            if (probeHttpsDomain(YOUTUBE_PROBE_HOST, YOUTUBE_PROBE_PORT, timeoutMs, ::track)) {
                 httpsResult.set(true)
             }
         }.apply { isDaemon = true; name = "probe-https" }
@@ -332,6 +348,11 @@ class XrayVpnController(private val vpnService: VpnService) {
                 Thread.currentThread().interrupt()
                 break
             }
+        }
+        finished.set(true)
+        while (true) {
+            val s = activeSockets.poll() ?: break
+            try { s.close() } catch (_: Throwable) {}
         }
         val elapsed = System.currentTimeMillis() - started
 
@@ -385,10 +406,15 @@ class XrayVpnController(private val vpnService: VpnService) {
         return -1L
     }
 
-    private fun probeOnce(host: String, port: Int, timeoutMs: Int): Boolean {
+    private fun probeOnce(
+        host: String,
+        port: Int,
+        timeoutMs: Int,
+        onSocket: (Socket) -> Socket = { it }
+    ): Boolean {
         var socket: java.net.Socket? = null
         return try {
-            socket = Socks5Client.connect(host, port, timeoutMs)
+            socket = onSocket(Socks5Client.connect(host, port, timeoutMs))
             socket.soTimeout = timeoutMs.coerceAtLeast(400)
             val output = socket.getOutputStream()
             val input = socket.getInputStream()
@@ -411,16 +437,22 @@ class XrayVpnController(private val vpnService: VpnService) {
     }
 
 
-    private fun probeHttpsDomain(host: String, port: Int, timeoutMs: Int): Boolean {
+    private fun probeHttpsDomain(
+        host: String,
+        port: Int,
+        timeoutMs: Int,
+        onSocket: (Socket) -> Socket = { it }
+    ): Boolean {
         var socket: Socket? = null
         var tlsSocket: SSLSocket? = null
         return try {
-            val rawSocket = Socks5Client.connect(host, port, timeoutMs)
+            val rawSocket = onSocket(Socks5Client.connect(host, port, timeoutMs))
             socket = rawSocket
 
             val sslFactory = SSLSocketFactory.getDefault() as SSLSocketFactory
             val ssl = sslFactory.createSocket(rawSocket, host, port, true) as SSLSocket
             tlsSocket = ssl
+            onSocket(ssl)
             ssl.soTimeout = timeoutMs
             try {
                 val sslParameters = ssl.sslParameters
@@ -1094,69 +1126,7 @@ class XrayVpnController(private val vpnService: VpnService) {
             Log.w(TAG, "LibXray outbound lost transport params for ${server.tag} — using the manual outbound")
         }
 
-        val hysteriaOutbound = JsonObject().apply {
-            addProperty("tag", "proxy")
-            addProperty("protocol", "hysteria")
-
-            val settings = JsonObject().apply {
-                addProperty("version", 2)
-                addProperty("address", xrayServer.address)
-                addProperty("port", server.port)
-            }
-            add("settings", settings)
-
-            val streamSettings = JsonObject().apply {
-                addProperty("network", "hysteria")
-                val security = if (server.security.isNotEmpty()) server.security else "tls"
-                addProperty("security", security)
-
-                val tlsSettings = JsonObject().apply {
-                    addProperty("serverName", server.serverName.ifEmpty { server.address })
-                    val alpnArray = JsonArray().apply { add("h3") }
-                    add("alpn", alpnArray)
-                    if (server.pinSha256.isNotEmpty()) {
-                        addProperty("pinnedPeerCertSha256", server.pinSha256)
-                    }
-                }
-                add("tlsSettings", tlsSettings)
-
-                val hysteriaSettings = JsonObject().apply {
-                    addProperty("version", 2)
-                    addProperty("auth", server.uuid)
-                    addProperty("udpIdleTimeout", 60)
-                    if (server.obfs.isNotEmpty()) {
-                        addProperty("obfs", server.obfs)
-                        if (server.obfsPassword.isNotEmpty()) {
-                            addProperty("obfsPassword", server.obfsPassword)
-                        }
-                    }
-                }
-                add("hysteriaSettings", hysteriaSettings)
-
-                if (server.obfs.isNotEmpty() && server.obfs.equals("salamander", ignoreCase = true)) {
-                    val finalmask = JsonObject().apply {
-                        val udpArray = JsonArray().apply {
-                            val salamanderObj = JsonObject().apply {
-                                addProperty("type", "salamander")
-                                val settingsObj = JsonObject().apply {
-                                    addProperty("password", server.obfsPassword)
-                                }
-                                add("settings", settingsObj)
-                            }
-                            add(salamanderObj)
-                        }
-                        add("udp", udpArray)
-                    }
-                    add("finalmask", finalmask)
-                }
-
-                val sockopt = JsonObject().apply {
-                    addProperty("domainStrategy", "AsIs")
-                }
-                add("sockopt", sockopt)
-            }
-            add("streamSettings", streamSettings)
-        }
+        val hysteriaOutbound = Hysteria2ConfigBuilder.buildOutbound(server, xrayServer.address)
 
         val fallbackOutbound = if (server.isHysteria2) hysteriaOutbound else vlessOutbound
         val finalOutbound = usableOfficial ?: fallbackOutbound

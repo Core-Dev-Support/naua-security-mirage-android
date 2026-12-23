@@ -110,6 +110,44 @@ class VlessServerTest {
     }
 
     @Test
+    fun parsesHysteria2EncodedAuthPlusPasswordAndFallbackParams() {
+        val fakePin = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:" +
+            "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+        val link = "hysteria2://user%3Apass%2B1%40test@hy.example.com:20000-20010/" +
+            "?pcs=$fakePin&pinSHA256=&obfs-password=ab%2Bcd+ef&obfs=salamander" +
+            "&sni=&insecure=true#Encoded"
+
+        val server = VlessServer.fromUri(link)
+
+        assertNotNull(server)
+        assertEquals("user:pass+1@test", server!!.uuid)
+        assertEquals("hy.example.com", server.address)
+        assertEquals(20000, server.port)
+        assertEquals("hy.example.com", server.serverName)
+        assertTrue(server.insecure)
+        assertEquals("salamander", server.obfs)
+        assertEquals("ab+cd+ef", server.obfsPassword)
+        assertEquals(fakePin.replace(":", ""), server.pinSha256)
+
+        val roundTrip = VlessServer.fromUri(server.toShareUri())
+        assertNotNull(roundTrip)
+        assertEquals("user:pass+1@test", roundTrip!!.uuid)
+        assertEquals("ab+cd+ef", roundTrip.obfsPassword)
+        assertEquals(server.pinSha256, roundTrip.pinSha256)
+    }
+
+    @Test
+    fun parsesHysteria2MportWhenNoAuthorityPortPresent() {
+        val link = "hy2://dummyauth123456@hy.example.com/?mport=25050-25060&obfs=salamander&obfs-password=secretpw#Mport"
+        val server = VlessServer.fromUri(link)
+        assertNotNull(server)
+        assertEquals("hy.example.com", server!!.address)
+        assertEquals(25050, server.port)
+        assertEquals("salamander", server.obfs)
+        assertEquals("secretpw", server.obfsPassword)
+    }
+
+    @Test
     fun rejectsTrojanScheme() {
         val link = "trojan://password@example.com:443#TrojanNode"
         val server = VlessServer.fromUri(link)

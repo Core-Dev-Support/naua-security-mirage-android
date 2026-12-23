@@ -42,6 +42,7 @@ data class VlessServer(
     fun toShareUri(): String {
         val encodedTag = URLEncoder.encode(tag, "UTF-8")
         if (isHysteria2) {
+            val encodedAuth = encodeUriComponent(uuid)
             val queryParams = mutableListOf<String>()
             if (serverName.isNotEmpty()) {
                 queryParams.add("sni=" + URLEncoder.encode(serverName, "UTF-8"))
@@ -55,11 +56,11 @@ data class VlessServer(
             if (obfs.isNotEmpty()) {
                 queryParams.add("obfs=" + URLEncoder.encode(obfs, "UTF-8"))
                 if (obfsPassword.isNotEmpty()) {
-                    queryParams.add("obfs-password=" + URLEncoder.encode(obfsPassword, "UTF-8"))
+                    queryParams.add("obfs-password=" + encodeUriComponent(obfsPassword))
                 }
             }
             val query = if (queryParams.isNotEmpty()) "?" + queryParams.joinToString("&") else ""
-            return "hysteria2://$uuid@$address:$port$query#$encodedTag"
+            return "hysteria2://$encodedAuth@$address:$port$query#$encodedTag"
         }
 
         val queryParams = mutableListOf(
@@ -91,6 +92,26 @@ data class VlessServer(
     }
 
     companion object {
+        private fun percentDecode(value: String): String = try {
+            // Preserve literal '+' characters (URLDecoder turns '+' into space).
+            URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")
+        } catch (_: Exception) {
+            value
+        }
+
+        private fun encodeUriComponent(value: String): String = try {
+            URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        } catch (_: Exception) {
+            value
+        }
+
+        private fun parseFirstValidPort(rawPort: String): Int? {
+            val token = rawPort.trim().trimEnd('/')
+                .substringBefore(',')
+                .substringBefore('-')
+            return token.toIntOrNull()?.takeIf { it in 1..65535 }
+        }
+
         private fun parseHostAndPort(rawHostPort: String): Pair<String, Int> {
             val trimmed = rawHostPort.trim().trimEnd('/')
             if (trimmed.startsWith("[")) {
@@ -99,7 +120,7 @@ data class VlessServer(
                     val ipv6Host = trimmed.substring(1, endBracket)
                     val rest = trimmed.substring(endBracket + 1)
                     val port = if (rest.startsWith(":")) {
-                        rest.substring(1).trimEnd('/').toIntOrNull()?.takeIf { it in 1..65535 } ?: 443
+                        parseFirstValidPort(rest.substring(1)) ?: 443
                     } else 443
                     return Pair(ipv6Host, port)
                 }
@@ -107,7 +128,7 @@ data class VlessServer(
             val lastColon = trimmed.lastIndexOf(':')
             return if (lastColon != -1 && trimmed.indexOf(':') == lastColon) {
                 val host = trimmed.substring(0, lastColon)
-                val port = trimmed.substring(lastColon + 1).trimEnd('/').toIntOrNull()?.takeIf { it in 1..65535 } ?: 443
+                val port = parseFirstValidPort(trimmed.substring(lastColon + 1)) ?: 443
                 Pair(host, port)
             } else {
                 Pair(trimmed, 443)
@@ -128,10 +149,11 @@ data class VlessServer(
                 } else "vless://"
 
                 val afterScheme = raw.substring(prefix.length)
-                val userInfo = if (afterScheme.contains("@")) afterScheme.substringBefore("@") else ""
-                val afterUser = if (afterScheme.contains("@")) afterScheme.substringAfter("@") else afterScheme
-                val hostPort = afterUser.substringBefore("?").substringBefore("#").trimEnd('/')
-                val (host, port) = parseHostAndPort(hostPort)
+                val authority = afterScheme.substringBefore("?").substringBefore("#").substringBefore("/")
+                val atIdx = authority.lastIndexOf('@')
+                val userInfo = if (atIdx >= 0) authority.substring(0, atIdx) else ""
+                val hostPort = if (atIdx >= 0) authority.substring(atIdx + 1) else authority
+                val (host, parsedPort) = parseHostAndPort(hostPort)
 
                 val rawQuery = if (raw.contains("?")) raw.substringAfter("?").substringBefore("#") else ""
                 val params = mutableMapOf<String, String>()
@@ -139,11 +161,7 @@ data class VlessServer(
                     rawQuery.split("&").forEach { param ->
                         val parts = param.split("=", limit = 2)
                         if (parts.size == 2) {
-                            params[parts[0].lowercase()] = try {
-                                URLDecoder.decode(parts[1], "UTF-8")
-                            } catch (_: Exception) {
-                                parts[1]
-                            }
+                            params[parts[0].lowercase()] = percentDecode(parts[1])
                         }
                     }
                 }
@@ -154,12 +172,24 @@ data class VlessServer(
                 } else "Mirage Server")
 
                 if (isHy2) {
-                    val auth = if (userInfo.isNotEmpty()) userInfo else (params["auth"] ?: "")
-                    val sni = params["sni"] ?: params["host"] ?: host
-                    val insecure = params["insecure"] == "1" || params["allowinsecure"] == "1"
-                    val obfs = params["obfs"] ?: ""
-                    val obfsPassword = params["obfs-password"] ?: params["obfspassword"] ?: ""
-                    val pinSha256 = params["pinsha256"] ?: params["pcs"] ?: ""
+                    val decodedUser = if (userInfo.isNotEmpty()) percentDecode(userInfo) else ""
+                    val auth = decodedUser.ifEmpty { params["auth"] ?: "" }
+                    val sni = params["sni"]?.takeIf { it.isNotBlank() }
+                        ?: params["host"]?.takeIf { it.isNotBlank() }
+                        ?: host
+                    val insecure = params["insecure"]?.let { it == "1" || it.equals("true", ignoreCase = true) } == true ||
+                        params["allowinsecure"]?.let { it == "1" || it.equals("true", ignoreCase = true) } == true
+                    val obfs = params["obfs"]?.trim().orEmpty()
+                    val obfsPassword = params["obfs-password"]?.takeIf { it.isNotEmpty() }
+                        ?: params["obfspassword"].orEmpty()
+                    val rawPin = params["pinsha256"]?.takeIf { it.isNotBlank() }
+                        ?: params["pcs"]?.takeIf { it.isNotBlank() }
+                        ?: ""
+                    val pinSha256 = rawPin.trim().replace(":", "").replace(" ", "")
+                    val port = (params["mport"] ?: params["ports"])
+                        ?.let { parseFirstValidPort(it) }
+                        ?.takeIf { parsedPort == 443 || !hostPort.contains(':') }
+                        ?: parsedPort
 
                     return VlessServer(
                         id = "hy2-${auth.take(8).ifEmpty { host.take(8) }}",
@@ -170,7 +200,7 @@ data class VlessServer(
                         network = "hysteria",
                         security = "tls",
                         publicKey = "",
-                        fingerprint = params["fp"] ?: "chrome",
+                        fingerprint = params["fp"]?.takeIf { it.isNotBlank() } ?: "chrome",
                         serverName = sni,
                         host = sni,
                         mode = "none",
@@ -184,6 +214,8 @@ data class VlessServer(
                         pinSha256 = pinSha256
                     )
                 }
+
+                val port = parsedPort
 
                 val rawNetwork = params["type"] ?: params["net"] ?: "tcp"
                 val network = if (rawNetwork.equals("splithttp", ignoreCase = true)) "xhttp" else rawNetwork
