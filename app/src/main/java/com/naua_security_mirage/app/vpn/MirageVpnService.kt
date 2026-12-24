@@ -1200,7 +1200,7 @@ class MirageVpnService : VpnService() {
                 confirmed
             }
         } else {
-            waitForTraffic()
+            waitForTraffic(server.isHysteria2)
         }
         if (!flows) {
             AppLogger.w(TAG, "Узел ${server.tag}: туннель поднят, но данные не проходят")
@@ -1213,11 +1213,13 @@ class MirageVpnService : VpnService() {
         return controller.verifyDataPlane(800)
     }
 
-    private suspend fun waitForTraffic(): Boolean {
+    private suspend fun waitForTraffic(isHysteria2: Boolean = false): Boolean {
         val controller = xrayController ?: return false
         val cellular = isCellularNetwork()
-        val firstMs = if (cellular) 5000 else 3000
-        val secondMs = if (cellular) 4000 else 2500
+        val (firstMs, secondMs) = TrafficVerificationBudgets.forTransport(isHysteria2, cellular)
+        if (isHysteria2) {
+            AppLogger.i(TAG, "Узел: Hysteria 2 — проверка трафика с бюджетами $firstMs + $secondMs мс (первое QUIC-рукопожатие бывает медленным)")
+        }
         if (controller.verifyDataPlane(firstMs)) return true
         delay(300)
         return controller.verifyDataPlane(secondMs)
