@@ -26,6 +26,7 @@ object Hysteria2ConfigBuilder {
     const val DEFAULT_BBR_PROFILE = "standard"
     const val DEFAULT_KEEP_ALIVE_PERIOD_SEC = 10
     const val DEFAULT_MAX_IDLE_TIMEOUT_SEC = 30
+    const val DEFAULT_DISABLE_PATH_MTU_DISCOVERY = true
 
     fun normalizePinSha256(raw: String): String =
         raw.trim().replace(":", "").replace(" ", "").lowercase()
@@ -69,6 +70,7 @@ object Hysteria2ConfigBuilder {
                     addProperty("bbrProfile", DEFAULT_BBR_PROFILE)
                     addProperty("keepAlivePeriod", DEFAULT_KEEP_ALIVE_PERIOD_SEC)
                     addProperty("maxIdleTimeout", DEFAULT_MAX_IDLE_TIMEOUT_SEC)
+                    addProperty("disablePathMTUDiscovery", DEFAULT_DISABLE_PATH_MTU_DISCOVERY)
                 })
                 if (server.obfs.equals("salamander", ignoreCase = true) && server.obfsPassword.isNotEmpty()) {
                     add("udp", JsonArray().apply {
@@ -103,7 +105,8 @@ object Hysteria2ConfigBuilder {
             val profile = quic.get("bbrProfile")?.asString ?: "default"
             val ka = quic.get("keepAlivePeriod")?.asString ?: "absent"
             val idle = quic.get("maxIdleTimeout")?.asString ?: "absent"
-            "$congestion($profile;ka=${ka}s;idle=${idle}s)"
+            val pmtudOff = quic.get("disablePathMTUDiscovery")?.takeIf { it.isJsonPrimitive }?.asBoolean == true
+            "$congestion($profile;ka=${ka}s;idle=${idle}s;pmtud=${if (pmtudOff) "off" else "on"})"
         } else {
             "absent"
         }

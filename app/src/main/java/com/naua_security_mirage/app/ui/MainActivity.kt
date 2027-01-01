@@ -1753,12 +1753,13 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.92f).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
+        dialog.window?.setDimAmount(0.72f)
 
         val pal = dialogPalette()
         val isLightCtx = currentIsLightContext()
         val isNewYear = !isLightCtx && isNewYearThemeActive()
         optionsBinding.dialogPayOptionsRoot.background =
-            getSettingsGlassCardDrawable(isLightCtx, 24f, SettingsCardVariant.NORMAL)
+            getSettingsGlassCardDrawable(isLightCtx, 24f, SettingsCardVariant.DIALOG)
         optionsBinding.tvPayOptionsTitle.apply {
             setText(if (isRenewal) R.string.sub_options_title else R.string.sub_options_title_buy)
             setTextColor(pal.title)
@@ -1967,19 +1968,20 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.9).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
+        dialog.window?.setDimAmount(0.72f)
 
         val pal = dialogPalette()
         val isLightCtx = currentIsLightContext()
         val isNewYear = !isLightCtx && isNewYearThemeActive()
         dialogBinding.root.background =
-            getSettingsGlassCardDrawable(isLightCtx, 24f, SettingsCardVariant.NORMAL)
+            getSettingsGlassCardDrawable(isLightCtx, 24f, SettingsCardVariant.DIALOG)
         styleSettingsIconTile(
             dialogBinding.ivSubSparkle,
             SettingsIconCategory.VIP,
             isLightCtx,
             0,
             active = true,
-            sizeDp = 44f
+            sizeDp = 40f
         )
         dialogBinding.tvSubTitle.setTextColor(pal.title)
         dialogBinding.tvSubDesc.setTextColor(pal.subtitle)
@@ -3725,6 +3727,7 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.92f).toInt(),
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
+        dialog.window?.setDimAmount(0.72f)
 
         val hasWallpaper = !settingsRepository.customBgImagePath.isNullOrEmpty() &&
                 java.io.File(settingsRepository.customBgImagePath ?: "").exists()
@@ -3743,8 +3746,12 @@ class MainActivity : AppCompatActivity() {
         val isNewYear = !isLightContext && isNewYearThemeActive()
         val customAction = settingsRepository.customActionBtnColor
         val root = dialog.findViewById<LinearLayout>(R.id.dialogTunnelDnsRoot)
-        root.background = getSettingsGlassCardDrawable(isLightContext, 24f, SettingsCardVariant.NORMAL)
+        root.background = getSettingsGlassCardDrawable(isLightContext, 24f, SettingsCardVariant.DIALOG)
         dialog.findViewById<TextView>(R.id.tvTunnelDnsTitle).setTextColor(titleColor)
+        val closeBtn = dialog.findViewById<ImageView>(R.id.btnTunnelDnsClose)
+        closeBtn.imageTintList = ColorStateList.valueOf(bodyColor)
+        styleCircularCloseButton(closeBtn, isLightContext)
+        closeBtn.setOnClickListener { dialog.dismiss() }
         dialog.findViewById<TextView>(R.id.tvTunnelDnsSubtitle).setTextColor(bodyColor)
         dialog.findViewById<TextView>(R.id.tvTunnelDnsProgress).setTextColor(bodyColor)
         val testBtn = dialog.findViewById<TextView>(R.id.btnTunnelDnsTest)
@@ -3960,6 +3967,7 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.92f).toInt(),
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
+        dialog.window?.setDimAmount(0.72f)
 
         val hasWallpaper = !settingsRepository.customBgImagePath.isNullOrEmpty() &&
                 java.io.File(settingsRepository.customBgImagePath ?: "").exists()
@@ -3976,7 +3984,7 @@ class MainActivity : AppCompatActivity() {
         val accentColor = themedAccentColor()
 
         val root = dialog.findViewById<LinearLayout>(R.id.dialogTunnelDnsCustomRoot)
-        root.background = getSettingsGlassCardDrawable(isLightContext, 24f, SettingsCardVariant.NORMAL)
+        root.background = getSettingsGlassCardDrawable(isLightContext, 24f, SettingsCardVariant.DIALOG)
         dialog.findViewById<TextView>(R.id.tvTunnelDnsCustomDialogTitle).setTextColor(titleColor)
         dialog.findViewById<TextView>(R.id.tvTunnelDnsCustomDialogBody).setTextColor(bodyColor)
         val input = dialog.findViewById<EditText>(R.id.etTunnelDnsCustomUrl)
@@ -6851,7 +6859,6 @@ class MainActivity : AppCompatActivity() {
                 // с OutOfMemoryError.
                 val content = AppLogger.getAllLogsFormatted() + "\n\n" +
                         com.naua_security_mirage.app.util.LogHelper.collectLogs(this@MainActivity).readText()
-                ensureLogoExported()
                 val savedPath = savePublicFile(
                     subDir = "logs",
                     fileName = fileName,
@@ -6903,38 +6910,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun publicFileExists(subDir: String, fileName: String): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            contentResolver.query(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                arrayOf(MediaStore.MediaColumns._ID),
-                "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME}=?",
-                arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_FOLDER/$subDir/", fileName),
-                null
-            )?.use { it.count > 0 } ?: false
-        } else {
-            @Suppress("DEPRECATION")
-            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "$PUBLIC_FOLDER/$subDir/$fileName").exists()
-        }
-    }
-
-    private fun ensureLogoExported() {
-        try {
-            val fileName = "NAUA-Security-Mirage.png"
-            if (publicFileExists("logo", fileName)) return
-            val drawable = androidx.appcompat.content.res.AppCompatResources.getDrawable(this, R.drawable.ic_launcher) ?: return
-            val size = 512
-            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            drawable.setBounds(0, 0, size, size)
-            drawable.draw(android.graphics.Canvas(bitmap))
-            val out = java.io.ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            savePublicFile("logo", fileName, "image/png", out.toByteArray())
-        } catch (e: Throwable) {
-            AppLogger.w("Storage", "Не удалось сохранить логотип: ${e.message}")
-        }
-    }
-
     private fun exportSettings() {
         withLegacyStoragePermission(::performExportSettings)
     }
@@ -6981,7 +6956,6 @@ class MainActivity : AppCompatActivity() {
                 val timeStamp = java.text.SimpleDateFormat("dd-MM-yyyy_HH-mm-ss", java.util.Locale.getDefault())
                     .format(java.util.Date())
                 val fileName = "Mirage-Settings-$timeStamp.json"
-                ensureLogoExported()
                 savePublicFile(
                     subDir = "backup",
                     fileName = fileName,
@@ -8604,7 +8578,7 @@ class MainActivity : AppCompatActivity() {
         val strokeColor = themedDialogStrokeColor(isLightContext)
 
         val root = dialog.findViewById<LinearLayout>(R.id.dialogHideSectionsRoot)
-        root.background = getSettingsGlassCardDrawable(isLightContext, 24f, SettingsCardVariant.NORMAL)
+        root.background = getSettingsGlassCardDrawable(isLightContext, 24f, SettingsCardVariant.DIALOG)
         dialog.findViewById<TextView>(R.id.tvHideSectionsTitle).setTextColor(titleTextColor)
         val subtitleView = dialog.findViewById<TextView>(R.id.tvHideSectionsSubtitle)
         subtitleView.setTextColor(subtitleTextColor)

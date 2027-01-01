@@ -66,6 +66,7 @@ class Hysteria2ConfigBuilderTest {
         assertEquals("standard", quic.get("bbrProfile").asString)
         assertEquals(10, quic.get("keepAlivePeriod").asInt)
         assertEquals(30, quic.get("maxIdleTimeout").asInt)
+        assertTrue(quic.get("disablePathMTUDiscovery").asBoolean)
 
         val udpMasks = finalmask.getAsJsonArray("udp")
         assertEquals(1, udpMasks.size())
@@ -81,7 +82,7 @@ class Hysteria2ConfigBuilderTest {
         assertFalse("summary must not leak obfs password", summary.contains("dummy-obfs-password1"))
         assertFalse("summary must not leak raw pin", summary.contains("aabbccddeeff"))
         assertTrue(summary.contains("finalmask=salamander(pwLen=20)"))
-        assertTrue(summary.contains("quic=bbr(standard;ka=10s;idle=30s)"))
+        assertTrue(summary.contains("quic=bbr(standard;ka=10s;idle=30s;pmtud=off)"))
         assertTrue(summary.contains("pinnedPeerCertSha256=present(len=64;"))
         assertTrue(summary.contains("mtu=1400"))
     }
@@ -110,6 +111,7 @@ class Hysteria2ConfigBuilderTest {
         val quic = finalmask.getAsJsonObject("quicParams")
         assertEquals("bbr", quic.get("congestion").asString)
         assertEquals(10, quic.get("keepAlivePeriod").asInt)
+        assertTrue(quic.get("disablePathMTUDiscovery").asBoolean)
         assertEquals("hy.example.org", stream.getAsJsonObject("tlsSettings").get("serverName").asString)
         assertNotNull(stream.getAsJsonObject("sockopt"))
     }

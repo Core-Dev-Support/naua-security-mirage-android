@@ -158,7 +158,8 @@ enum class SettingsCardVariant {
     NORMAL,
     HIGHLIGHTED,
     CTA,
-    DANGER_CTA
+    DANGER_CTA,
+    DIALOG
 }
 
 /**
@@ -372,6 +373,8 @@ class SettingsGlassCardDrawable(
         // Subtle inner top specular hairline on glass surfaces
         if (!isLight && variant != SettingsCardVariant.DANGER_CTA) {
             specularPaint.color = when {
+                variant == SettingsCardVariant.DIALOG && isNewYear -> 0x22FFF0C8
+                variant == SettingsCardVariant.DIALOG -> 0x20FFFFFF
                 variant == SettingsCardVariant.HIGHLIGHTED && isNewYear -> 0x30FFF0C8
                 variant == SettingsCardVariant.HIGHLIGHTED -> 0x26E0F2FE
                 isNewYear -> 0x14FFF0C8
@@ -404,6 +407,11 @@ class SettingsGlassCardDrawable(
             SettingsCardVariant.DANGER_CTA -> when {
                 isLight -> 0xFFFECACA.toInt() to 1.0f
                 else -> 0x52EF4444 to 1.0f
+            }
+            SettingsCardVariant.DIALOG -> when {
+                isLight -> 0xFFE2E8F0.toInt() to 1.0f
+                isNewYear -> 0x66F2CA6B to 1.2f
+                else -> 0x5294B3D6 to 1.1f
             }
         }
         strokePaint.color = strokeColor
@@ -527,6 +535,26 @@ class SettingsGlassCardDrawable(
 
             SettingsCardVariant.DANGER_CTA -> {
                 fillPaint.color = if (isLight) 0xFFFEF2F2.toInt() else 0x18EF4444
+            }
+
+            SettingsCardVariant.DIALOG -> {
+                if (isLight) {
+                    fillPaint.color = 0xFFFFFFFF.toInt()
+                } else if (isNewYear) {
+                    fillPaint.shader = LinearGradient(
+                        rect.left, rect.top, rect.right, rect.bottom,
+                        intArrayOf(0xFA112033.toInt(), 0xFA152236.toInt(), 0xFA1E232C.toInt()),
+                        floatArrayOf(0f, 0.55f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                } else {
+                    fillPaint.shader = LinearGradient(
+                        rect.left, rect.top, rect.right, rect.bottom,
+                        intArrayOf(0xFA132033.toInt(), 0xFA0D1524.toInt()),
+                        floatArrayOf(0f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
             }
         }
     }

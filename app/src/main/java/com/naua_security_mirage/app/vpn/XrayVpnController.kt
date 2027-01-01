@@ -957,20 +957,7 @@ class XrayVpnController(private val vpnService: VpnService) {
                         }
                         addProperty("mode", xhttpMode)
                         addProperty("path", server.path.ifEmpty { "/widgetComponent.js" })
-                        val extra = JsonObject().apply {
-                            addProperty("scMaxBufferedPosts", 60)
-                            addProperty("scMaxEachPostBytes", "1000000")
-                            val xmux = JsonObject().apply {
-                                addProperty("maxConcurrency", 8)
-                                addProperty("maxConnections", 4)
-                                addProperty("cMaxReuseTimes", 32)
-                                addProperty("hMaxRequestTimes", 400)
-                                addProperty("hMaxReusableSecs", 900)
-                                addProperty("hKeepAlivePeriod", 15)
-                            }
-                            add("xmux", xmux)
-                        }
-                        add("extra", extra)
+                        add("extra", XhttpConfigBuilder.buildExtra())
                     }
                     add("xhttpSettings", xhttpSettings)
                 }
@@ -1068,18 +1055,12 @@ class XrayVpnController(private val vpnService: VpnService) {
                                 } else {
                                     JsonObject().also { xhttp.add("extra", it) }
                                 }
-                                extra.addProperty("scMaxBufferedPosts", 60)
-                                extra.addProperty("scMaxEachPostBytes", "1000000")
+                                extra.addProperty("scMaxBufferedPosts", XhttpConfigBuilder.DEFAULT_SC_MAX_BUFFERED_POSTS)
+                                extra.addProperty("scMaxEachPostBytes", XhttpConfigBuilder.DEFAULT_SC_MAX_EACH_POST_BYTES)
                                 if (!extra.has("xmux")) {
-                                    val xmux = JsonObject().apply {
-                                        addProperty("maxConcurrency", 8)
-                                        addProperty("maxConnections", 4)
-                                        addProperty("cMaxReuseTimes", 32)
-                                        addProperty("hMaxRequestTimes", 400)
-                                        addProperty("hMaxReusableSecs", 900)
-                                        addProperty("hKeepAlivePeriod", 15)
-                                    }
-                                    extra.add("xmux", xmux)
+                                    extra.add("xmux", XhttpConfigBuilder.buildXmux())
+                                } else if (extra.get("xmux").isJsonObject) {
+                                    XhttpConfigBuilder.sanitizeXmux(extra.getAsJsonObject("xmux"))
                                 }
                             }
                         } catch (_: Throwable) {}

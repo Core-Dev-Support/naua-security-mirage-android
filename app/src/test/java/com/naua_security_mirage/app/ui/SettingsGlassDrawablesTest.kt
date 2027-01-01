@@ -36,7 +36,7 @@ class SettingsGlassDrawablesTest {
     fun cardVariantsContainAllExpectedStyles() {
         val names = SettingsCardVariant.values().map { it.name }.toSet()
         assertEquals(
-            setOf("NORMAL", "HIGHLIGHTED", "CTA", "DANGER_CTA"),
+            setOf("NORMAL", "HIGHLIGHTED", "CTA", "DANGER_CTA", "DIALOG"),
             names
         )
     }
