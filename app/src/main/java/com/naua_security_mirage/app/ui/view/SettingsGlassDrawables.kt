@@ -543,14 +543,14 @@ class SettingsGlassCardDrawable(
                 } else if (isNewYear) {
                     fillPaint.shader = LinearGradient(
                         rect.left, rect.top, rect.right, rect.bottom,
-                        intArrayOf(0xFA112033.toInt(), 0xFA152236.toInt(), 0xFA1E232C.toInt()),
+                        intArrayOf(0xFF101D2F.toInt(), 0xFF152236.toInt(), 0xFF1D222B.toInt()),
                         floatArrayOf(0f, 0.55f, 1f),
                         Shader.TileMode.CLAMP
                     )
                 } else {
                     fillPaint.shader = LinearGradient(
                         rect.left, rect.top, rect.right, rect.bottom,
-                        intArrayOf(0xFA132033.toInt(), 0xFA0D1524.toInt()),
+                        intArrayOf(0xFF121F32.toInt(), 0xFF0C1422.toInt()),
                         floatArrayOf(0f, 1f),
                         Shader.TileMode.CLAMP
                     )

@@ -1753,13 +1753,23 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.92f).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        dialog.window?.setDimAmount(0.72f)
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        dialog.window?.setDimAmount(0.75f)
 
         val pal = dialogPalette()
         val isLightCtx = currentIsLightContext()
         val isNewYear = !isLightCtx && isNewYearThemeActive()
         optionsBinding.dialogPayOptionsRoot.background =
             getSettingsGlassCardDrawable(isLightCtx, 24f, SettingsCardVariant.DIALOG)
+        styleSettingsIconTile(
+            optionsBinding.ivPayOptionsIcon,
+            SettingsIconCategory.VIP,
+            isLightCtx,
+            0,
+            active = true,
+            sizeDp = 40f,
+            marginEndDp = 0f
+        )
         optionsBinding.tvPayOptionsTitle.apply {
             setText(if (isRenewal) R.string.sub_options_title else R.string.sub_options_title_buy)
             setTextColor(pal.title)
@@ -1768,6 +1778,10 @@ class MainActivity : AppCompatActivity() {
             setText(if (isRenewal) R.string.sub_options_subtitle else R.string.sub_options_subtitle_buy)
             setTextColor(pal.subtitle)
         }
+        optionsBinding.btnPayOptionsCloseX.imageTintList = ColorStateList.valueOf(pal.subtitle)
+        styleCircularCloseButton(optionsBinding.btnPayOptionsCloseX, isLightCtx)
+        optionsBinding.btnPayOptionsCloseX.setOnClickListener { dialog.dismiss() }
+        optionsBinding.dividerPayOptionsHeader.setBackgroundColor(currentCardDividerColor())
         optionsBinding.tvPayOptionsHint.setTextColor(pal.subtitle)
 
         val confirmBtn = optionsBinding.btnPayOptionsConfirm
@@ -1968,7 +1982,8 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.9).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        dialog.window?.setDimAmount(0.72f)
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        dialog.window?.setDimAmount(0.75f)
 
         val pal = dialogPalette()
         val isLightCtx = currentIsLightContext()
@@ -1981,7 +1996,8 @@ class MainActivity : AppCompatActivity() {
             isLightCtx,
             0,
             active = true,
-            sizeDp = 40f
+            sizeDp = 40f,
+            marginEndDp = 0f
         )
         dialogBinding.tvSubTitle.setTextColor(pal.title)
         dialogBinding.tvSubDesc.setTextColor(pal.subtitle)
@@ -2121,6 +2137,7 @@ class MainActivity : AppCompatActivity() {
                     updateAccountCardUI()
                     updateServerPlanSelectorUI()
                 } else {
+                    dialogBinding.btnSubCheck.text = getString(R.string.sub_check_payment)
                     Toast.makeText(this@MainActivity, R.string.sub_payment_pending, Toast.LENGTH_LONG).show()
                 }
             }
@@ -3727,7 +3744,8 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.92f).toInt(),
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        dialog.window?.setDimAmount(0.72f)
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        dialog.window?.setDimAmount(0.75f)
 
         val hasWallpaper = !settingsRepository.customBgImagePath.isNullOrEmpty() &&
                 java.io.File(settingsRepository.customBgImagePath ?: "").exists()
@@ -3967,7 +3985,8 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.92f).toInt(),
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        dialog.window?.setDimAmount(0.72f)
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        dialog.window?.setDimAmount(0.75f)
 
         val hasWallpaper = !settingsRepository.customBgImagePath.isNullOrEmpty() &&
                 java.io.File(settingsRepository.customBgImagePath ?: "").exists()
@@ -8561,6 +8580,8 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.92f).toInt(),
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        dialog.window?.setDimAmount(0.75f)
 
         val density = resources.displayMetrics.density
         val hasWallpaper = !settingsRepository.customBgImagePath.isNullOrEmpty() &&
@@ -9114,7 +9135,8 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.92f).toInt(),
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        dialog.window?.setDimAmount(0.72f)
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        dialog.window?.setDimAmount(0.75f)
         val density = resources.displayMetrics.density
         val hasWallpaper = !settingsRepository.customBgImagePath.isNullOrEmpty() &&
                 java.io.File(settingsRepository.customBgImagePath ?: "").exists()
@@ -9139,7 +9161,8 @@ class MainActivity : AppCompatActivity() {
             isLightContext,
             customAction,
             active = true,
-            sizeDp = 40f
+            sizeDp = 40f,
+            marginEndDp = 0f
         )
         dialog.findViewById<TextView>(R.id.tvSessionHistoryDialogTitle).setTextColor(titleColor)
         dialog.findViewById<TextView>(R.id.tvSessionHistoryDialogSubtitle).setTextColor(bodyColor)
@@ -9842,13 +9865,14 @@ class MainActivity : AppCompatActivity() {
         isLight: Boolean,
         customAction: Int,
         active: Boolean = true,
-        sizeDp: Float = 42f
+        sizeDp: Float = 42f,
+        marginEndDp: Float = 12f
     ) {
         icon ?: return
         val d = resources.displayMetrics.density
         val sizePx = (sizeDp * d).toInt()
         val padPx = ((sizeDp * 0.26f) * d).toInt()
-        val marginEndPx = (12f * d).toInt()
+        val marginEndPx = (marginEndDp * d).toInt()
         val lp = icon.layoutParams
         if (lp != null) {
             var changed = false

@@ -144,6 +144,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
+        android:lineSpacingExtra="3dp"
         android:textColor="#F2CA6B"
         android:textSize="12sp"
         android:textStyle="bold"
