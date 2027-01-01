@@ -190,8 +190,9 @@ class XrayVpnController(private val vpnService: VpnService) {
             if (!error.isNullOrEmpty()) {
                 AppLogger.e(TAG, "Xray core start error: $error")
                 Log.e(TAG, "Xray core start error: $error")
-                if (error.contains("geodata") || error.contains("illegal ip rule") ||
-                    error.contains("failed to check code")
+                val isMissingFile = error.contains("no such file or directory", ignoreCase = true)
+                if (!isMissingFile && (error.contains("geodata") || error.contains("illegal ip rule") ||
+                    error.contains("failed to check code"))
                 ) {
                     geoDataFlag.edit().putBoolean(KEY_GEO_BROKEN, true).apply()
                     AppLogger.w(TAG, "Ошибка связана с гео-базами, они будут удалены при следующем запуске")
@@ -1222,7 +1223,8 @@ class XrayVpnController(private val vpnService: VpnService) {
             }
 
             // Безусловный прямой доступ к локальной сети и mDNS/локальным ресурсам (RFC 1918, Link-local, LAN)
-            val privateLanRule = JsonObject().apply {
+            // IP и домены разделены на два правила, чтобы Xray применял их по логике OR, а не AND.
+            val privateLanIpRule = JsonObject().apply {
                 addProperty("type", "field")
                 addProperty("outboundTag", "direct")
                 val ips = JsonArray().apply {
@@ -1232,9 +1234,17 @@ class XrayVpnController(private val vpnService: VpnService) {
                     add("127.0.0.0/8")
                     add("100.64.0.0/10")
                     add("169.254.0.0/16")
-                    add("geoip:private")
+                    if (hasGeoIp) {
+                        add("geoip:private")
+                    }
                 }
                 add("ip", ips)
+            }
+            rules.add(privateLanIpRule)
+
+            val privateLanDomainRule = JsonObject().apply {
+                addProperty("type", "field")
+                addProperty("outboundTag", "direct")
                 val domains = JsonArray().apply {
                     add("domain:local")
                     add("domain:lan")
@@ -1244,7 +1254,7 @@ class XrayVpnController(private val vpnService: VpnService) {
                 }
                 add("domain", domains)
             }
-            rules.add(privateLanRule)
+            rules.add(privateLanDomainRule)
 
             if (customBypassedDomains.isNotEmpty()) {
                 val customDomainRule = JsonObject().apply {

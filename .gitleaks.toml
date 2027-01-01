@@ -69,14 +69,3 @@ keywords = [
   "enc_",
 ]
 
-[[rules]]
-id = "mirage-infrastructure-host"
-description = "VPN panel or free-node hostname in the repository"
-regex = '''(?i)\b(?:[a-z0-9-]+\.)+(?:h1cloud\.net|h1clayd\.click|fantic\.top|colgonet\.top)\b'''
-keywords = [
-  "h1cloud",
-  "h1clayd",
-  "fantic",
-  "colgonet",
-]
-

@@ -121,18 +121,27 @@ fi
 
 echo "== 12. no encoded client config or infrastructure hosts in the source =="
 
-if grep -rnE 'ENC_[A-Z0-9_]+ *= *byteArrayOf\(' desktop/src >/dev/null 2>&1; then
-  offenders=$(grep -rnE 'ENC_[A-Z0-9_]+ *= *byteArrayOf\(' desktop/src || true)
-  fail_with "encoded client configuration in desktop/src:
+if grep -rnE 'ENC_[A-Z0-9_]+ *= *byteArrayOf\(' app/src desktop/src >/dev/null 2>&1; then
+  offenders=$(grep -rnE 'ENC_[A-Z0-9_]+ *= *byteArrayOf\(' app/src desktop/src || true)
+  fail_with "encoded client configuration in app/src or desktop/src:
 $offenders"
 fi
 
-if grep -rnE '(h1cloud\.net|h1clayd\.click|fantic\.top|colgonet\.top)' \
-  app/src desktop/src supabase/functions docs .github scripts >/dev/null 2>&1; then
-  offenders=$(grep -rnE '(h1cloud\.net|h1clayd\.click|fantic\.top|colgonet\.top)' \
-    app/src desktop/src supabase/functions docs .github scripts || true)
-  fail_with "an infrastructure hostname is committed:
+if [ -n "${BLOCKED_INFRA_HOSTS:-}" ]; then
+  IFS=',|' read -ra infra_hosts <<< "$BLOCKED_INFRA_HOSTS"
+  for raw_host in "${infra_hosts[@]}"; do
+    host=$(printf '%s' "$raw_host" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+    [ -z "$host" ] && continue
+    if grep -rnF "$host" \
+      app/src desktop/src supabase/functions docs .github scripts >/dev/null 2>&1; then
+      offenders=$(grep -rnF "$host" \
+        app/src desktop/src supabase/functions docs .github scripts || true)
+      fail_with "an infrastructure hostname is committed:
 $offenders"
+    fi
+  done
+else
+  echo "  note: BLOCKED_INFRA_HOSTS is not set; skipping dynamic host scan"
 fi
 
 if [ "$fail" -ne 0 ]; then

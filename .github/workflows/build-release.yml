@@ -35,6 +35,7 @@ jobs:
           CHECK_PWD: ${{ secrets.THREE_X_UI_PASSWORD }}
           CHECK_HOST: ${{ secrets.FRANCE_HOST }}
           CHECK_PBK: ${{ secrets.FRANCE_PBK }}
+          CHECK_FREE_API: ${{ secrets.MIRAGE_API_URL }}
         run: |
           echo "Scanning source code for plaintext credentials..."
           FAILED=0
@@ -48,6 +49,10 @@ jobs:
           fi
           if [ -n "$CHECK_PBK" ] && git grep -q -F "$CHECK_PBK" -- ':!app/src/main/assets/geo/*' ':!desktop/Core/geo*' ':!.github/*'; then
             echo "❌ [SECURITY VIOLATION] Reality key found in source code!"
+            FAILED=1
+          fi
+          if [ -n "$CHECK_FREE_API" ] && git grep -q -F "$CHECK_FREE_API" -- ':!app/src/main/assets/geo/*' ':!desktop/Core/geo*' ':!.github/*'; then
+            echo "❌ [SECURITY VIOLATION] Free API URL found in source code!"
             FAILED=1
           fi
           if [ $FAILED -ne 0 ]; then
@@ -145,6 +150,8 @@ jobs:
         run: deno run --allow-read scripts/check-string-resources.js
 
       - name: Verify source rules
+        env:
+          BLOCKED_INFRA_HOSTS: ${{ secrets.BLOCKED_INFRA_HOSTS }}
         run: bash scripts/check-no-hardcoded-secrets.sh
 
       - name: Check text encoding
