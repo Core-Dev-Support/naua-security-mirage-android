@@ -679,7 +679,7 @@ class XrayVpnController(private val vpnService: VpnService) {
                 addProperty("connIdle", 300)
                 addProperty("uplinkOnly", 2)
                 addProperty("downlinkOnly", 5)
-                addProperty("bufferSize", 16384)
+                addProperty("bufferSize", 512)
             }
             levels.add("8", level8)
             val level0 = JsonObject().apply {
@@ -687,7 +687,7 @@ class XrayVpnController(private val vpnService: VpnService) {
                 addProperty("connIdle", 300)
                 addProperty("uplinkOnly", 2)
                 addProperty("downlinkOnly", 5)
-                addProperty("bufferSize", 16384)
+                addProperty("bufferSize", 512)
             }
             levels.add("0", level0)
             add("levels", levels)
@@ -961,10 +961,12 @@ class XrayVpnController(private val vpnService: VpnService) {
                             addProperty("scMaxBufferedPosts", 60)
                             addProperty("scMaxEachPostBytes", "1000000")
                             val xmux = JsonObject().apply {
-                                addProperty("maxConcurrency", 16)
-                                addProperty("maxConnections", 0)
-                                addProperty("cMaxReuseTimes", 0)
-                                addProperty("hKeepAlivePeriod", 60)
+                                addProperty("maxConcurrency", 8)
+                                addProperty("maxConnections", 4)
+                                addProperty("cMaxReuseTimes", 32)
+                                addProperty("hMaxRequestTimes", 400)
+                                addProperty("hMaxReusableSecs", 900)
+                                addProperty("hKeepAlivePeriod", 15)
                             }
                             add("xmux", xmux)
                         }
@@ -985,12 +987,11 @@ class XrayVpnController(private val vpnService: VpnService) {
 
                 val sockopt = JsonObject().apply {
                     addProperty("domainStrategy", "AsIs")
-                    addProperty("tcpcongestion", "bbr")
                     addProperty("tcpNoDelay", true)
-                    addProperty("tcpFastOpen", true)
-                    addProperty("tcpKeepAliveIdle", 30)
-                    addProperty("tcpKeepAliveInterval", 15)
-                    addProperty("tcpKeepAliveCount", 4)
+                    addProperty("tcpFastOpen", false)
+                    addProperty("tcpKeepAliveIdle", 20)
+                    addProperty("tcpKeepAliveInterval", 10)
+                    addProperty("tcpKeepAliveCount", 3)
                     addProperty("tcpMptcp", false)
                 }
                 add("sockopt", sockopt)
@@ -1045,12 +1046,11 @@ class XrayVpnController(private val vpnService: VpnService) {
                             val ss = if (ob.has("streamSettings")) ob.getAsJsonObject("streamSettings") else JsonObject().also { ob.add("streamSettings", it) }
                             val sockopt = JsonObject().apply {
                                 addProperty("domainStrategy", "AsIs")
-                                addProperty("tcpcongestion", "bbr")
                                 addProperty("tcpNoDelay", true)
-                                addProperty("tcpFastOpen", true)
-                                addProperty("tcpKeepAliveIdle", 30)
-                                addProperty("tcpKeepAliveInterval", 15)
-                                addProperty("tcpKeepAliveCount", 4)
+                                addProperty("tcpFastOpen", false)
+                                addProperty("tcpKeepAliveIdle", 20)
+                                addProperty("tcpKeepAliveInterval", 10)
+                                addProperty("tcpKeepAliveCount", 3)
                                 addProperty("tcpMptcp", false)
                             }
                             ss.add("sockopt", sockopt)
@@ -1072,10 +1072,12 @@ class XrayVpnController(private val vpnService: VpnService) {
                                 extra.addProperty("scMaxEachPostBytes", "1000000")
                                 if (!extra.has("xmux")) {
                                     val xmux = JsonObject().apply {
-                                        addProperty("maxConcurrency", 16)
-                                        addProperty("maxConnections", 0)
-                                        addProperty("cMaxReuseTimes", 0)
-                                        addProperty("hKeepAlivePeriod", 60)
+                                        addProperty("maxConcurrency", 8)
+                                        addProperty("maxConnections", 4)
+                                        addProperty("cMaxReuseTimes", 32)
+                                        addProperty("hMaxRequestTimes", 400)
+                                        addProperty("hMaxReusableSecs", 900)
+                                        addProperty("hKeepAlivePeriod", 15)
                                     }
                                     extra.add("xmux", xmux)
                                 }
@@ -1425,6 +1427,10 @@ class XrayVpnController(private val vpnService: VpnService) {
         private const val KEY_GEO_BROKEN = "geo_broken"
 
         private val resolvedHostCache = java.util.concurrent.ConcurrentHashMap<String, ResolvedHost>()
+
+        fun clearResolvedHostCache() {
+            resolvedHostCache.clear()
+        }
 
         private const val XHTTP_POSTS_INTERVAL_MS = 20
 

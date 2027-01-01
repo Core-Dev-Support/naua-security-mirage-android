@@ -70,6 +70,8 @@ class MirageVpnService : VpnService() {
     private var dropRecoveryAttempts = 0
     @Volatile
     private var userStopped = false
+    @Volatile
+    private var lastHealthyTrafficAt = 0L
 
     private var vpnInterface: ParcelFileDescriptor? = null
     private var tunBandwidthLimiter: TunBandwidthLimiter? = null
@@ -386,9 +388,14 @@ class MirageVpnService : VpnService() {
                 AppLogger.i(TAG, "VPN Tun interface established successfully (FD: ${pfd.fd})")
 
                 val onPaidNode = isPaidPlan
+                val paidFallbackCandidates = if (paidNode != null) {
+                    resolvePaidNodeFallbackCandidates(paidNode, selectedServer)
+                } else {
+                    emptyList()
+                }
                 val tunnelBudgetMs = if (onPaidNode) 90_000L else 60_000L
                 var tunnelAttempt = withTimeoutOrNull(tunnelBudgetMs) {
-                    openWorkingTunnel(selectedServer, onPaidNode, pfd, premeasuredFree)
+                    openWorkingTunnel(selectedServer, onPaidNode, pfd, premeasuredFree, paidFallbackCandidates)
                 }
 
 
@@ -405,9 +412,10 @@ class MirageVpnService : VpnService() {
                     }
                     val retryServer = paidNode.let { resolvePaidNode(it, force = true) }
                     if (retryServer != null) {
+                        val retryFallbacks = resolvePaidNodeFallbackCandidates(paidNode, retryServer)
                         AppLogger.w(TAG, "Повтор платного подключения с ключом, полученным после обновления панели")
                         tunnelAttempt = withTimeoutOrNull(tunnelBudgetMs) {
-                            openWorkingTunnel(retryServer, true, pfd, emptyList())
+                            openWorkingTunnel(retryServer, true, pfd, emptyList(), retryFallbacks)
                         }
                     }
                 }
@@ -455,6 +463,7 @@ class MirageVpnService : VpnService() {
                     return@launch
                 }
                 _tunnelHealthy.value = true
+                lastHealthyTrafficAt = SystemClock.elapsedRealtime()
                 val activeServer = workingServer
 
                 if (isBelarusPlan) {
@@ -605,6 +614,40 @@ class MirageVpnService : VpnService() {
         return applyProtocolPreference(resolved, preferredProto)
     }
 
+    private fun getCachedPaidNodeLinks(node: PaidNode): List<String> {
+        val manager = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance
+        return when (node.kind) {
+            PaidNode.Kind.FRANCE -> manager.getFranceLinks()
+            PaidNode.Kind.BELARUS, PaidNode.Kind.TURKEY -> manager.getBelarusLinks()
+            PaidNode.Kind.VLESS -> manager.getNodeLinks(node.id)
+        }
+    }
+
+    private fun resolvePaidNodeFallbackCandidates(node: PaidNode, primary: VlessServer): List<VlessServer> {
+        if (settingsRepository.getProtocolForNode(node.id) != SettingsRepository.PROTOCOL_AUTO) {
+            return emptyList()
+        }
+        val out = mutableListOf<VlessServer>()
+        for (raw in getCachedPaidNodeLinks(node)) {
+            val parsed = VlessServer.fromUri(raw, node.label()) ?: continue
+            val isSame = parsed.address.equals(primary.address, ignoreCase = true) &&
+                parsed.port == primary.port &&
+                parsed.protocol.equals(primary.protocol, ignoreCase = true)
+            if (isSame) continue
+            val dup = out.any {
+                it.address.equals(parsed.address, ignoreCase = true) &&
+                    it.port == parsed.port &&
+                    it.protocol.equals(parsed.protocol, ignoreCase = true)
+            }
+            if (!dup) out += applyFingerprintPreference(parsed)
+        }
+        if (out.isNotEmpty()) {
+            val names = out.joinToString(", ") { "${it.protocol}/${it.network}" }
+            AppLogger.i(TAG, "Автопротокол для ${node.id}: подготовлен резерв ($names)")
+        }
+        return out
+    }
+
     private fun applyProtocolPreference(server: VlessServer, preferredProto: String): VlessServer {
         return when (preferredProto) {
             SettingsRepository.PROTOCOL_HYSTERIA2 -> {
@@ -617,7 +660,7 @@ class MirageVpnService : VpnService() {
                 if (server.isXhttp) server else server.copy(
                     protocol = "vless",
                     network = "xhttp",
-                    mode = "packet-up"
+                    mode = "auto"
                 )
             }
             SettingsRepository.PROTOCOL_VLESS -> {
@@ -771,9 +814,21 @@ class MirageVpnService : VpnService() {
         preferred: VlessServer,
         isPaidPlan: Boolean,
         pfd: ParcelFileDescriptor,
-        premeasuredFree: List<VlessServer> = emptyList()
+        premeasuredFree: List<VlessServer> = emptyList(),
+        paidFallbackCandidates: List<VlessServer> = emptyList()
     ): Pair<VlessServer?, Boolean> {
         val candidates = mutableListOf(preferred)
+
+        for (extra in paidFallbackCandidates) {
+            if (candidates.none {
+                    it.address.equals(extra.address, ignoreCase = true) &&
+                        it.port == extra.port &&
+                        it.protocol.equals(extra.protocol, ignoreCase = true)
+                }
+            ) {
+                candidates += extra
+            }
+        }
 
         val isFranceNode = isPaidPlan &&
                 preferred.address.equals(
@@ -1271,6 +1326,10 @@ class MirageVpnService : VpnService() {
                     timeoutMs = if (waitingForFirst) 1500 else 2000
                 ) ?: -1L
 
+                if (tunnelRtt in 1..9998) {
+                    lastHealthyTrafficAt = SystemClock.elapsedRealtime()
+                }
+
                 val ping = if (tunnelRtt in 1..9998) {
                     tunnelRtt
                 } else {
@@ -1397,32 +1456,86 @@ class MirageVpnService : VpnService() {
             delay(backoffMs)
             if (!isActive || userStopped) return@launch
 
-            // Мягкий перезапуск ядра с ротацией на следующий рабочий узел без разрушения TUN (Zero-Drop)
+            XrayVpnController.clearResolvedHostCache()
+
+            // Мягкий перезапуск ядра без разрушения TUN (Zero-Drop).
+            // Для платных пользователей НИКОГДА не переключаемся на бесплатные узлы.
             val pfd = vpnInterface
             if (pfd != null && !settingsRepository.isKillSwitchEnabled) {
-                val allServers = try { vlessKeyRepository.getVlessServers() } catch (_: Throwable) { emptyList() }
-                val now = System.currentTimeMillis()
-                val nextCandidate = allServers.firstOrNull { s ->
-                    val expiry = failedNodesCooldown[freeNodeKey(s)] ?: 0L
-                    now > expiry
-                } ?: allServers.firstOrNull()
+                if (!isFreePlanActive()) {
+                    val paidNode = AppConfigRepository.node(settingsRepository.selectedServerPlan)
+                    val retryList = mutableListOf<VlessServer>()
+                    _activeServer.value?.let { retryList += it }
+                    if (paidNode != null) {
+                        val primary = resolvePaidNode(paidNode, force = false)
+                        if (primary != null && retryList.none {
+                                it.address.equals(primary.address, true) &&
+                                    it.port == primary.port &&
+                                    it.protocol.equals(primary.protocol, true)
+                            }
+                        ) {
+                            retryList += primary
+                        }
+                        val seed = primary ?: _activeServer.value
+                        if (seed != null) {
+                            for (alt in resolvePaidNodeFallbackCandidates(paidNode, seed)) {
+                                if (retryList.none {
+                                        it.address.equals(alt.address, true) &&
+                                            it.port == alt.port &&
+                                            it.protocol.equals(alt.protocol, true)
+                                    }
+                                ) {
+                                    retryList += alt
+                                }
+                            }
+                        }
+                    }
+                    for (candidate in retryList) {
+                        if (!isActive || userStopped || vpnInterface !== pfd) return@launch
+                        AppLogger.i(TAG, "Сторож: мягкий перезапуск платного узла ${candidate.tag} (${candidate.protocol}/${candidate.network})...")
+                        xrayController?.stopXray()
+                        delay(200)
+                        val (started, _) = xrayController?.startXray(candidate, resolveXrayTunFd(pfd), currentTunMtu()) ?: Pair(false, "Unknown")
+                        if (started && awaitSocksListener() && waitForTraffic(candidate.isHysteria2)) {
+                            _activeServer.value = candidate
+                            _tunnelHealthy.value = true
+                            lastHealthyTrafficAt = SystemClock.elapsedRealtime()
+                            _vpnState.value = VpnState.CONNECTED
+                            dropRecoveryAttempts = 0
+                            startSessionTimer(_sessionSeconds.value)
+                            startSpeedMonitoring()
+                            startPeriodicPing(candidate)
+                            startTunnelWatchdog(candidate)
+                            AppLogger.i(TAG, "Сторож: платный туннель восстановлен (${candidate.protocol}/${candidate.network})!")
+                            return@launch
+                        }
+                    }
+                } else {
+                    val allServers = try { vlessKeyRepository.getVlessServers() } catch (_: Throwable) { emptyList() }
+                    val now = System.currentTimeMillis()
+                    val nextCandidate = allServers.firstOrNull { s ->
+                        val expiry = failedNodesCooldown[freeNodeKey(s)] ?: 0L
+                        now > expiry
+                    } ?: allServers.firstOrNull()
 
-                if (nextCandidate != null) {
-                    AppLogger.i(TAG, "Сторож: мягкое переключение на альтернативный узел ${nextCandidate.tag}...")
-                    xrayController?.stopXray()
-                    delay(200)
-                    val (started, errorMsg) = xrayController?.startXray(nextCandidate, resolveXrayTunFd(pfd), currentTunMtu()) ?: Pair(false, "Unknown")
-                    if (started && xrayController?.verifyDataPlane(4000) == true) {
-                        _activeServer.value = nextCandidate
-                        _tunnelHealthy.value = true
-                        _vpnState.value = VpnState.CONNECTED
-                        dropRecoveryAttempts = 0
-                        startSessionTimer(_sessionSeconds.value)
-                        startSpeedMonitoring()
-                        startPeriodicPing(nextCandidate)
-                        startTunnelWatchdog(nextCandidate)
-                        AppLogger.i(TAG, "Сторож: туннель успешно самоисцелился на узле ${nextCandidate.tag}!")
-                        return@launch
+                    if (nextCandidate != null) {
+                        AppLogger.i(TAG, "Сторож: мягкое переключение на альтернативный узел ${nextCandidate.tag}...")
+                        xrayController?.stopXray()
+                        delay(200)
+                        val (started, _) = xrayController?.startXray(nextCandidate, resolveXrayTunFd(pfd), currentTunMtu()) ?: Pair(false, "Unknown")
+                        if (started && awaitSocksListener() && waitForTraffic(nextCandidate.isHysteria2)) {
+                            _activeServer.value = nextCandidate
+                            _tunnelHealthy.value = true
+                            lastHealthyTrafficAt = SystemClock.elapsedRealtime()
+                            _vpnState.value = VpnState.CONNECTED
+                            dropRecoveryAttempts = 0
+                            startSessionTimer(_sessionSeconds.value)
+                            startSpeedMonitoring()
+                            startPeriodicPing(nextCandidate)
+                            startTunnelWatchdog(nextCandidate)
+                            AppLogger.i(TAG, "Сторож: туннель успешно самоисцелился на узле ${nextCandidate.tag}!")
+                            return@launch
+                        }
                     }
                 }
             }
@@ -1443,10 +1556,19 @@ class MirageVpnService : VpnService() {
                 delay(WATCHDOG_INTERVAL_MS)
                 if (!isActive || _vpnState.value != VpnState.CONNECTED) break
 
+                // Если периодический RTT-пинг уже подтвердил трафик внутри туннеля —
+                // пропускаем лишний пробовый запрос, не нагружая Hysteria 2 и батарею.
+                if (SystemClock.elapsedRealtime() - lastHealthyTrafficAt < WATCHDOG_INTERVAL_MS) {
+                    failures = 0
+                    continue
+                }
+
+                val probeMs = if (server.isHysteria2) 8000 else WATCHDOG_PROBE_MS
                 val alive = withContext(Dispatchers.IO) {
-                    xrayController?.verifyDataPlane(WATCHDOG_PROBE_MS) == true
+                    xrayController?.verifyDataPlane(probeMs) == true
                 }
                 if (alive) {
+                    lastHealthyTrafficAt = SystemClock.elapsedRealtime()
                     if (failures > 0) {
                         AppLogger.i(TAG, "Туннель ожил после $failures неудачных проверок")
                     }
@@ -1837,21 +1959,28 @@ class MirageVpnService : VpnService() {
                         } catch (_: Throwable) {}
                     }
 
+                    XrayVpnController.clearResolvedHostCache()
                     val pfd = vpnInterface
                     val server = _activeServer.value ?: vlessKeyRepository.getVlessServers().firstOrNull()
                     if (server != null && pfd != null && vpnInterface === pfd && _vpnState.value == VpnState.CONNECTED) {
                         val (started, errorMsg) = xrayController?.startXray(server, resolveXrayTunFd(pfd), currentTunMtu()) ?: Pair(false, "Unknown")
-                        val trafficOk = started && xrayController?.verifyDataPlane(5000) == true
+                        val trafficOk = started && awaitSocksListener() && waitForTraffic(server.isHysteria2)
                         if (trafficOk) {
                             _tunnelHealthy.value = true
+                            lastHealthyTrafficAt = SystemClock.elapsedRealtime()
                             _vpnState.value = VpnState.CONNECTED
                             startSessionTimer(_sessionSeconds.value)
                             startSpeedMonitoring()
                             startPeriodicPing(server)
+                            startTunnelWatchdog(server)
                             AppLogger.i(TAG, "Туннель успешно переподключен на новой сети!")
                         } else {
-                            AppLogger.e(TAG, "Ошибка переподключения туннеля или трафика на новой сети: $errorMsg")
-                            stopVpn()
+                            AppLogger.w(TAG, "Ошибка переподключения туннеля на новой сети: $errorMsg — запускаю восстановление")
+                            if (!userStopped && vpnInterface === pfd) {
+                                scheduleRecoveryAfterDrop()
+                            } else {
+                                stopVpn()
+                            }
                         }
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1927,8 +2056,13 @@ class MirageVpnService : VpnService() {
                 }
                 if (pfd != null && reconnectTarget != null) {
                     val onPaidNode = isPaidPlan
+                    val reconnectFallbacks = if (reconnectNode != null) {
+                        resolvePaidNodeFallbackCandidates(reconnectNode, reconnectTarget)
+                    } else {
+                        emptyList()
+                    }
                     val tunnelAttempt = withTimeoutOrNull(if (onPaidNode) 90_000L else 60_000L) {
-                        openWorkingTunnel(reconnectTarget, onPaidNode, pfd)
+                        openWorkingTunnel(reconnectTarget, onPaidNode, pfd, emptyList(), reconnectFallbacks)
                     }
                     val active = tunnelAttempt?.first
                     if (active != null) {

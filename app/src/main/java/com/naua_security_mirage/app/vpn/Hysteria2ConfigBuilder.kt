@@ -14,11 +14,18 @@ import java.security.MessageDigest
  * - `hysteriaSettings` accepts only `version`, `auth`, `udpIdleTimeout` (plus
  *   server-side `masquerade`). Legacy `obfs` / `obfsPassword` fields do not
  *   exist in `infra/conf.HysteriaConfig`.
+ * - `finalmask.quicParams` configures QUIC congestion control (`bbr`), keep-alive
+ *   pings (`keepAlivePeriod`), and idle timeout (`maxIdleTimeout`) so mobile NAT
+ *   bindings stay open and throughput recovers cleanly on lossy LTE/5G links.
  * - Salamander obfuscation must be configured under `streamSettings.finalmask.udp`.
  */
 object Hysteria2ConfigBuilder {
 
     const val DEFAULT_UDP_IDLE_TIMEOUT_SEC = 60
+    const val DEFAULT_CONGESTION = "bbr"
+    const val DEFAULT_BBR_PROFILE = "standard"
+    const val DEFAULT_KEEP_ALIVE_PERIOD_SEC = 10
+    const val DEFAULT_MAX_IDLE_TIMEOUT_SEC = 30
 
     fun normalizePinSha256(raw: String): String =
         raw.trim().replace(":", "").replace(" ", "").lowercase()
@@ -56,8 +63,14 @@ object Hysteria2ConfigBuilder {
                 addProperty("udpIdleTimeout", DEFAULT_UDP_IDLE_TIMEOUT_SEC)
             })
 
-            if (server.obfs.equals("salamander", ignoreCase = true) && server.obfsPassword.isNotEmpty()) {
-                add("finalmask", JsonObject().apply {
+            add("finalmask", JsonObject().apply {
+                add("quicParams", JsonObject().apply {
+                    addProperty("congestion", DEFAULT_CONGESTION)
+                    addProperty("bbrProfile", DEFAULT_BBR_PROFILE)
+                    addProperty("keepAlivePeriod", DEFAULT_KEEP_ALIVE_PERIOD_SEC)
+                    addProperty("maxIdleTimeout", DEFAULT_MAX_IDLE_TIMEOUT_SEC)
+                })
+                if (server.obfs.equals("salamander", ignoreCase = true) && server.obfsPassword.isNotEmpty()) {
                     add("udp", JsonArray().apply {
                         add(JsonObject().apply {
                             addProperty("type", "salamander")
@@ -66,8 +79,8 @@ object Hysteria2ConfigBuilder {
                             })
                         })
                     })
-                })
-            }
+                }
+            })
 
             add("sockopt", JsonObject().apply {
                 addProperty("domainStrategy", "AsIs")
@@ -83,7 +96,18 @@ object Hysteria2ConfigBuilder {
         val stream = outbound.getAsJsonObject("streamSettings")
         val tls = stream?.getAsJsonObject("tlsSettings")
         val hy = stream?.getAsJsonObject("hysteriaSettings")
-        val udpMasks = stream?.getAsJsonObject("finalmask")?.getAsJsonArray("udp")
+        val finalmask = stream?.getAsJsonObject("finalmask")
+        val quic = finalmask?.getAsJsonObject("quicParams")
+        val quicSummary = if (quic != null) {
+            val congestion = quic.get("congestion")?.asString ?: "default"
+            val profile = quic.get("bbrProfile")?.asString ?: "default"
+            val ka = quic.get("keepAlivePeriod")?.asString ?: "absent"
+            val idle = quic.get("maxIdleTimeout")?.asString ?: "absent"
+            "$congestion($profile;ka=${ka}s;idle=${idle}s)"
+        } else {
+            "absent"
+        }
+        val udpMasks = finalmask?.getAsJsonArray("udp")
         val firstMask = udpMasks?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
         val maskType = firstMask?.get("type")?.asString ?: "none"
         val maskPasswordLen = firstMask
@@ -111,6 +135,7 @@ object Hysteria2ConfigBuilder {
             "alpn=$alpn " +
             "pinnedPeerCertSha256=${if (pin.isEmpty()) "absent" else "present(len=${pin.length};sha=${shaPrefix(pin)})"} " +
             "finalmask=$maskType${if (maskPasswordLen > 0) "(pwLen=$maskPasswordLen)" else ""} " +
+            "quic=$quicSummary " +
             "mtu=$tunMtu " +
             "outboundTag=${outbound.get("tag")?.asString}"
     }

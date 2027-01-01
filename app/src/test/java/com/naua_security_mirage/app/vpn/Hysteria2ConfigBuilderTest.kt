@@ -60,7 +60,14 @@ class Hysteria2ConfigBuilderTest {
         assertFalse("obfs must live in finalmask.udp, not hysteriaSettings", hy.has("obfs"))
         assertFalse("obfsPassword is removed in Xray 45cf2898ab12+", hy.has("obfsPassword"))
 
-        val udpMasks = stream.getAsJsonObject("finalmask").getAsJsonArray("udp")
+        val finalmask = stream.getAsJsonObject("finalmask")
+        val quic = finalmask.getAsJsonObject("quicParams")
+        assertEquals("bbr", quic.get("congestion").asString)
+        assertEquals("standard", quic.get("bbrProfile").asString)
+        assertEquals(10, quic.get("keepAlivePeriod").asInt)
+        assertEquals(30, quic.get("maxIdleTimeout").asInt)
+
+        val udpMasks = finalmask.getAsJsonArray("udp")
         assertEquals(1, udpMasks.size())
         val mask = udpMasks.get(0).asJsonObject
         assertEquals("salamander", mask.get("type").asString)
@@ -74,6 +81,7 @@ class Hysteria2ConfigBuilderTest {
         assertFalse("summary must not leak obfs password", summary.contains("dummy-obfs-password1"))
         assertFalse("summary must not leak raw pin", summary.contains("aabbccddeeff"))
         assertTrue(summary.contains("finalmask=salamander(pwLen=20)"))
+        assertTrue(summary.contains("quic=bbr(standard;ka=10s;idle=30s)"))
         assertTrue(summary.contains("pinnedPeerCertSha256=present(len=64;"))
         assertTrue(summary.contains("mtu=1400"))
     }
@@ -96,7 +104,12 @@ class Hysteria2ConfigBuilderTest {
 
         val outbound = Hysteria2ConfigBuilder.buildOutbound(server)
         val stream = outbound.getAsJsonObject("streamSettings")
-        assertNull(stream.get("finalmask"))
+        val finalmask = stream.getAsJsonObject("finalmask")
+        assertNotNull(finalmask)
+        assertNull(finalmask.get("udp"))
+        val quic = finalmask.getAsJsonObject("quicParams")
+        assertEquals("bbr", quic.get("congestion").asString)
+        assertEquals(10, quic.get("keepAlivePeriod").asInt)
         assertEquals("hy.example.org", stream.getAsJsonObject("tlsSettings").get("serverName").asString)
         assertNotNull(stream.getAsJsonObject("sockopt"))
     }
