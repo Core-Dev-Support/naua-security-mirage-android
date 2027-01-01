@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   report:
@@ -23,3 +24,29 @@ jobs:
           NODE_TOKEN: ${{ secrets.NODE_TOKEN }}
           NODE_HOST: ${{ secrets.FRANCE_HOST }}
         run: bash .github/scripts/node_watchdog.sh
+
+      - name: Clean up previous Node watchdog runs
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for _ in 1 2 3 4 5; do
+            ids=$(gh api "repos/${REPO}/actions/workflows/node-watchdog.yml/runs?status=completed&per_page=100" \
+              --jq ".workflow_runs[] | select(.id != ${CURRENT_RUN_ID}) | .id" || true)
+            if [ -z "$ids" ]; then
+              break
+            fi
+            deleted=0
+            for id in $ids; do
+              if gh api -X DELETE "repos/${REPO}/actions/runs/${id}" >/dev/null 2>&1; then
+                deleted=$((deleted + 1))
+              fi
+            done
+            echo "Deleted ${deleted} previous Node watchdog run(s)."
+            if [ "$deleted" -eq 0 ]; then
+              break
+            fi
+          done
