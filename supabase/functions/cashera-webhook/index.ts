@@ -351,7 +351,18 @@ serve(async (req) => {
         throw new Error("Invalid subscription expiry");
       }
 
-      const node = await h1EnsureNode(email, paidUntil);
+      let nodeLink = existing?.vless_key ?? null;
+      let nodeUuid = existing?.client_uuid ?? null;
+      try {
+        const node = await h1EnsureNode(email, paidUntil);
+        nodeLink = node.link;
+        nodeUuid = node.uuid;
+      } catch (panelError) {
+        console.error(
+          "H1 panel provision deferred (will sync on next connect):",
+          panelError instanceof Error ? panelError.message : panelError,
+        );
+      }
       const { error: upsertError } = await supabase
         .from("subscriptions")
         .upsert({
@@ -361,8 +372,8 @@ serve(async (req) => {
           is_active: true,
           plan: "premium",
           paid_until: paidUntil,
-          vless_key: node.link,
-          client_uuid: node.uuid,
+          vless_key: nodeLink,
+          client_uuid: nodeUuid,
           flow: "",
           operation_id: operationId,
           updated_at: new Date().toISOString(),
