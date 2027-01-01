@@ -13,14 +13,14 @@
         android:layout_height="wrap_content"
         android:text="@string/sub_options_title"
         android:textColor="@color/ink"
-        android:textSize="17sp"
+        android:textSize="18sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/tvPayOptionsSubtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="4dp"
         android:text="@string/sub_options_subtitle"
         android:textColor="@color/ink_soft"
         android:textSize="12sp" />
@@ -29,19 +29,40 @@
         android:id="@+id/containerPayOptions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:orientation="vertical" />
+
+    <TextView
+        android:id="@+id/btnPayOptionsConfirm"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="16dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:textColor="#1C160B"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvPayOptionsHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:text="@string/sub_pay_secure_hint"
+        android:textColor="@color/ink_faint"
+        android:textSize="11.5sp" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnPayOptionsCancel"
         android:layout_width="match_parent"
-        android:layout_height="46dp"
-        android:layout_marginTop="14dp"
-        android:backgroundTint="@color/card"
+        android:layout_height="44dp"
+        android:layout_marginTop="10dp"
         android:text="@string/sub_option_cancel"
         android:textAllCaps="false"
         android:textColor="@color/ink"
-        android:textSize="14sp"
-        app:cornerRadius="14dp" />
+        android:textSize="13.5sp"
+        app:cornerRadius="15dp" />
 
 </LinearLayout>

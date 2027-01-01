@@ -85,22 +85,10 @@ class MirageApp : Application() {
 
         fun scheduleNodeStatusCheck(context: Context) {
             try {
-                val request = PeriodicWorkRequestBuilder<NodeStatusWorker>(2, TimeUnit.HOURS)
-                    .setConstraints(
-                        Constraints.Builder()
-                            .setRequiredNetworkType(NetworkType.CONNECTED)
-                            .build()
-                    )
-                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
-                    .build()
-
-                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                    NODE_STATUS_WORK_NAME,
-                    ExistingPeriodicWorkPolicy.KEEP,
-                    request
-                )
+                // Background node availability checks removed to stop false-positive alerts.
+                WorkManager.getInstance(context).cancelUniqueWork(NODE_STATUS_WORK_NAME)
             } catch (t: Throwable) {
-                AppLogger.w(TAG, "Failed to schedule node status check: ${t.message}")
+                AppLogger.w(TAG, "Failed to cancel node status check: ${t.message}")
             }
         }
 

@@ -2,6 +2,7 @@ package com.naua_security_mirage.app.ui
 
 import com.naua_security_mirage.app.ui.view.SettingsCardVariant
 import com.naua_security_mirage.app.ui.view.SettingsIconCategory
+import com.naua_security_mirage.app.ui.view.SettingsIconTileDrawable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,5 +39,13 @@ class SettingsGlassDrawablesTest {
             setOf("NORMAL", "HIGHLIGHTED", "CTA", "DANGER_CTA"),
             names
         )
+    }
+
+    @Test
+    fun inactiveIconTintConstantsAreVisible() {
+        val darkAlpha = (SettingsIconTileDrawable.INACTIVE_ICON_DARK ushr 24) and 0xFF
+        val lightAlpha = (SettingsIconTileDrawable.INACTIVE_ICON_LIGHT ushr 24) and 0xFF
+        assertTrue("INACTIVE_ICON_DARK must be visible", darkAlpha > 0)
+        assertTrue("INACTIVE_ICON_LIGHT must be visible", lightAlpha > 0)
     }
 }

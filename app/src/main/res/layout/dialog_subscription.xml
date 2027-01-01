@@ -15,18 +15,17 @@
         android:orientation="horizontal">
 
         <FrameLayout
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:background="?attr/miragePillBg"
-            android:backgroundTint="#1C2130">
+            android:id="@+id/containerSubSparkle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
 
             <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:id="@+id/ivSubSparkle"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:layout_gravity="center"
                 android:contentDescription="@null"
-                android:src="@drawable/ic_sparkle"
-                app:tint="#E8A33D" />
+                android:src="@drawable/ic_sparkle" />
         </FrameLayout>
 
         <LinearLayout
@@ -76,7 +75,7 @@
         android:layout_marginBottom="12dp"
         android:background="@color/card_stroke" />
 
-    <!-- Price Card -->
+    <!-- Highlighted Price Card -->
     <LinearLayout
         android:id="@+id/priceCardBox"
         android:layout_width="match_parent"
@@ -84,7 +83,7 @@
         android:background="?attr/mirageChipBg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="14dp">
+        android:padding="16dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -105,22 +104,21 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/sub_price_from"
-                android:textColor="#E8A33D"
-                android:textSize="22sp"
+                android:textColor="#FDE68A"
+                android:textSize="23sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <TextView
+            android:id="@+id/tvSubHitBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="?attr/miragePillBg"
-            android:backgroundTint="#2A241C"
-            android:paddingStart="10dp"
+            android:paddingStart="11dp"
             android:paddingTop="4dp"
-            android:paddingEnd="10dp"
+            android:paddingEnd="11dp"
             android:paddingBottom="4dp"
             android:text="@string/sub_hit_badge"
-            android:textColor="#E8A33D"
+            android:textColor="#1C160B"
             android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -131,7 +129,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
-        android:lineSpacingExtra="4dp"
+        android:lineSpacingExtra="5dp"
         android:text="@string/sub_features"
         android:textColor="@color/ink_soft"
         android:textSize="12.5sp" />
@@ -141,7 +139,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:textColor="#E8A33D"
+        android:textColor="#F2CA6B"
         android:textSize="12sp"
         android:textStyle="bold"
         android:visibility="gone" />
@@ -150,15 +148,14 @@
     <Button
         android:id="@+id/btnSubPay"
         android:layout_width="match_parent"
-        android:layout_height="46dp"
+        android:layout_height="48dp"
         android:layout_marginTop="16dp"
-        android:backgroundTint="#E8A33D"
         android:text="@string/sub_pay_button"
         android:textAllCaps="false"
-        android:textColor="#FFFFFF"
+        android:textColor="#1C160B"
         android:textSize="14sp"
         android:textStyle="bold"
-        app:cornerRadius="14dp" />
+        app:cornerRadius="15dp" />
 
     <!-- Check Status Button -->
     <com.google.android.material.button.MaterialButton
@@ -167,14 +164,12 @@
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:layout_marginTop="8dp"
-        android:backgroundTint="@color/card"
         android:text="@string/sub_check_payment"
         android:textAllCaps="false"
         android:textColor="@color/ink"
         android:textSize="13sp"
-        app:cornerRadius="14dp"
-        app:strokeColor="@color/card_stroke"
-        app:strokeWidth="1dp" />
+        app:cornerRadius="15dp"
+        app:strokeWidth="0dp" />
 
     <!-- One free day of the paid node -->
     <com.google.android.material.button.MaterialButton
@@ -183,14 +178,13 @@
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:layout_marginTop="8dp"
-        android:backgroundTint="@color/card"
         android:text="@string/sub_trial_button"
         android:textAllCaps="false"
-        android:textColor="#E8A33D"
+        android:textColor="#FDE6A6"
         android:textSize="13sp"
         android:visibility="gone"
-        app:cornerRadius="14dp"
-        app:strokeColor="#E8A33D"
+        app:cornerRadius="15dp"
+        app:strokeColor="#F2CA6B"
         app:strokeWidth="1dp" />
 
     <TextView

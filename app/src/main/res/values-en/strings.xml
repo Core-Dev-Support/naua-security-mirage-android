@@ -423,6 +423,8 @@
     <string name="sub_export_button">Key &amp; QR for other devices</string>
     <string name="sub_per_day_prefix">from %1$s ₽ / day</string>
     <string name="sub_dynamic_servers_fmt">VIP servers: %1$s</string>
+    <string name="sub_pay_confirm_fmt">Pay %1$d ₽ · %2$s</string>
+    <string name="sub_pay_secure_hint">SBP or bank card · no auto-renewals</string>
     <string name="export_dialog_title">Key for other devices</string>
     <string name="export_dialog_subtitle">Use on PC, TV or iPhone/iPad</string>
     <string name="export_qr_content_desc">QR code for subscription and keys</string>

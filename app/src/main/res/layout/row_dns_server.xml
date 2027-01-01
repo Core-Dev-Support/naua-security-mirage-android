@@ -2,16 +2,27 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
     android:background="@android:color/transparent"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="56dp"
+    android:minHeight="60dp"
     android:orientation="horizontal"
-    android:paddingTop="10dp"
-    android:paddingBottom="10dp">
+    android:paddingStart="12dp"
+    android:paddingTop="11dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="11dp">
 
-    <!-- Левая колонка: название + URL (занимает всё свободное место) -->
+    <ImageView
+        android:id="@+id/ivDnsServerIcon"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginEnd="12dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_shield" />
+
+    <!-- Название + URL -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -31,40 +42,53 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
+            android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/ink_faint"
-            android:textSize="11sp" />
+            android:textSize="11.5sp" />
     </LinearLayout>
 
-    <!-- Latency — справа от названия, слева от кнопки удаления -->
+    <!-- Latency pill -->
     <TextView
         android:id="@+id/tvDnsServerLatency"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
+        android:gravity="center"
         android:maxLines="1"
-        android:minWidth="52dp"
-        android:gravity="end"
+        android:paddingStart="8dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="3dp"
         android:textColor="@color/ink_faint"
-        android:textSize="12sp"
-        android:textStyle="bold" />
+        android:textSize="11.5sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
-    <!-- Кнопка удаления — всегда у правого края строки -->
+    <!-- Remove button for custom DoH -->
     <TextView
         android:id="@+id/btnDnsServerRemove"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="6dp"
         android:clickable="true"
         android:focusable="true"
         android:maxLines="1"
-        android:paddingStart="10dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="6dp"
+        android:paddingStart="8dp"
+        android:paddingTop="5dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="5dp"
         android:textColor="@color/ink_faint"
-        android:textSize="12sp"
+        android:textSize="11.5sp"
         android:textStyle="bold"
         android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/ivDnsServerRadio"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_marginStart="8dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_theme_radio_unchecked" />
 
 </LinearLayout>

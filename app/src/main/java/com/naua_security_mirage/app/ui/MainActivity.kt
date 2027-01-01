@@ -670,6 +670,7 @@ class MainActivity : AppCompatActivity() {
         binding.switchStatusNotification.isChecked = settingsRepository.isStatusNotificationEnabled
         binding.switchStatusNotification.setOnCheckedChangeListener { _, isChecked ->
             settingsRepository.isStatusNotificationEnabled = isChecked
+            updateToggleIconTile(binding.ivStatusNotificationIcon, SettingsIconCategory.NOTIF, isChecked)
         }
         binding.rowStatusNotification.setOnClickListener {
             binding.switchStatusNotification.toggle()
@@ -680,6 +681,7 @@ class MainActivity : AppCompatActivity() {
         binding.switchQuickSettingsTile.setOnCheckedChangeListener { _, isChecked ->
             settingsRepository.isQuickSettingsTileEnabled = isChecked
             QuickTileCompat.setVpnTileEnabled(this, isChecked)
+            updateToggleIconTile(binding.ivQuickSettingsTileIcon, SettingsIconCategory.NOTIF, isChecked)
         }
         binding.rowQuickSettingsTile.setOnClickListener {
             binding.switchQuickSettingsTile.toggle()
@@ -689,6 +691,7 @@ class MainActivity : AppCompatActivity() {
         binding.switchKillSwitch.setOnCheckedChangeListener { _, isChecked ->
             settingsRepository.isKillSwitchEnabled = isChecked
             refreshKillSwitchRow()
+            updateToggleIconTile(binding.ivKillSwitchIcon, SettingsIconCategory.PRIVACY, isChecked)
             showVpnActiveReconnectionNoticeIfNeeded()
         }
         binding.rowKillSwitch.setOnClickListener {
@@ -701,6 +704,7 @@ class MainActivity : AppCompatActivity() {
         binding.switchAutoStart.isChecked = settingsRepository.isAutoStartOnBootEnabled
         binding.switchAutoStart.setOnCheckedChangeListener { _, isChecked ->
             settingsRepository.isAutoStartOnBootEnabled = isChecked
+            updateToggleIconTile(binding.ivAutoStartIcon, SettingsIconCategory.PRIVACY, isChecked)
         }
         binding.rowAutoStart.setOnClickListener {
             binding.switchAutoStart.toggle()
@@ -709,6 +713,7 @@ class MainActivity : AppCompatActivity() {
         binding.switchDirectRu.isChecked = settingsRepository.isDirectRuEnabled
         binding.switchDirectRu.setOnCheckedChangeListener { _, isChecked ->
             settingsRepository.isDirectRuEnabled = isChecked
+            updateToggleIconTile(binding.ivDirectRuIcon, SettingsIconCategory.SPLIT, isChecked)
             showVpnActiveReconnectionNoticeIfNeeded()
         }
         binding.rowDirectRu.setOnClickListener {
@@ -723,6 +728,7 @@ class MainActivity : AppCompatActivity() {
         binding.switchTelemetry.isChecked = settingsRepository.isAnonymousTelemetryEnabled
         binding.switchTelemetry.setOnCheckedChangeListener { _, isChecked ->
             settingsRepository.isAnonymousTelemetryEnabled = isChecked
+            updateToggleIconTile(binding.ivTelemetryIcon, SettingsIconCategory.PRIVACY, isChecked)
             com.naua_security_mirage.app.MirageApp.updateTelemetryState(this, isChecked)
         }
         binding.rowTelemetry.setOnClickListener {
@@ -1749,12 +1755,10 @@ class MainActivity : AppCompatActivity() {
         )
 
         val pal = dialogPalette()
-        optionsBinding.dialogPayOptionsRoot.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 24f * pal.density
-            setColor(pal.cardBg)
-            setStroke((1.2f * pal.density).toInt(), pal.stroke)
-        }
+        val isLightCtx = currentIsLightContext()
+        val isNewYear = !isLightCtx && isNewYearThemeActive()
+        optionsBinding.dialogPayOptionsRoot.background =
+            getSettingsGlassCardDrawable(isLightCtx, 24f, SettingsCardVariant.NORMAL)
         optionsBinding.tvPayOptionsTitle.apply {
             setText(if (isRenewal) R.string.sub_options_title else R.string.sub_options_title_buy)
             setTextColor(pal.title)
@@ -1763,47 +1767,113 @@ class MainActivity : AppCompatActivity() {
             setText(if (isRenewal) R.string.sub_options_subtitle else R.string.sub_options_subtitle_buy)
             setTextColor(pal.subtitle)
         }
+        optionsBinding.tvPayOptionsHint.setTextColor(pal.subtitle)
+
+        val confirmBtn = optionsBinding.btnPayOptionsConfirm
+        confirmBtn.background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(0xFFD99F3F.toInt(), 0xFFF2CA6B.toInt())
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 15f * pal.density
+        }
+        confirmBtn.setTextColor(0xFF1C160B.toInt())
+
+        var selectedPlanId: String? = null
+        var currentPlans: List<SubscriptionPlan> = emptyList()
+
+        fun updateConfirmButton(plan: SubscriptionPlan?) {
+            if (plan != null) {
+                confirmBtn.text = getString(R.string.sub_pay_confirm_fmt, plan.priceRub, plan.label())
+                confirmBtn.isEnabled = true
+                confirmBtn.alpha = 1f
+            } else {
+                confirmBtn.isEnabled = false
+                confirmBtn.alpha = 0.5f
+            }
+        }
 
         fun renderPlans(plans: List<SubscriptionPlan>) {
+            currentPlans = plans
+            if (selectedPlanId == null || plans.none { it.id == selectedPlanId }) {
+                selectedPlanId = plans.maxByOrNull { it.days }?.id
+            }
             optionsBinding.containerPayOptions.removeAllViews()
             for (plan in plans) {
+                val isSelected = plan.id == selectedPlanId
                 val row = layoutInflater.inflate(
                     R.layout.item_payment_option,
                     optionsBinding.containerPayOptions,
                     false
                 )
-                // Фон строки брался из @drawable/bg_card (тёмный): в светлой теме
-                // название срока на нём не читалось. Красим в цвет карточки окна.
-                row.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 16f * pal.density
-                    setColor(
-                        if (ColorUtils.calculateLuminance(pal.cardBg) <= 0.5 && isNewYearThemeActive()) {
-                            Color.parseColor("#142B42")
-                        } else {
-                            pal.cardBg
-                        }
-                    )
-                    setStroke((1f * pal.density).toInt(), pal.stroke)
-                }
+                row.background = getSettingsGlassCardDrawable(
+                    isLight = isLightCtx,
+                    cornerRadiusDp = 16f,
+                    variant = if (isSelected) SettingsCardVariant.HIGHLIGHTED else SettingsCardVariant.NORMAL
+                )
+                row.findViewById<ImageView>(R.id.ivPayOptionRadio)?.setImageResource(
+                    when {
+                        isSelected && isNewYear -> R.drawable.ic_theme_radio_checked_new_year
+                        isSelected -> R.drawable.ic_theme_radio_checked_dark
+                        else -> R.drawable.ic_theme_radio_unchecked
+                    }
+                )
                 row.findViewById<TextView>(R.id.tvPayOptionTitle).apply {
                     text = plan.label()
                     setTextColor(pal.title)
                 }
+                row.findViewById<TextView>(R.id.tvPayOptionBadge)?.let { badgeView ->
+                    val badge = plan.badge
+                    if (!badge.isNullOrBlank()) {
+                        badgeView.visibility = View.VISIBLE
+                        badgeView.text = badge
+                        badgeView.setTextColor(if (isLightCtx) 0xFFB45309.toInt() else 0xFFFDE68A.toInt())
+                        badgeView.background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = 999f * pal.density
+                            setColor(if (isLightCtx) 0x24D97706 else 0x29F59E0B)
+                            setStroke((1f * pal.density).toInt().coerceAtLeast(1), if (isLightCtx) 0x66D97706 else 0x6BF59E0B)
+                        }
+                    } else {
+                        badgeView.visibility = View.GONE
+                    }
+                }
+                row.findViewById<TextView>(R.id.tvPayOptionSub)?.apply {
+                    val perDay = String.format(
+                        java.util.Locale.US,
+                        "%.2f",
+                        plan.priceRub.toDouble() / plan.days.coerceAtLeast(1)
+                    ).replace('.', ',')
+                    text = getString(R.string.sub_per_day_prefix, perDay)
+                    setTextColor(pal.subtitle)
+                }
                 row.findViewById<TextView>(R.id.tvPayOptionPrice).apply {
-                    text = plan.badge?.let {
-                        getString(R.string.sub_option_price_discount, plan.priceRub, it)
-                    } ?: getString(R.string.sub_option_price, plan.priceRub)
-                    setTextColor(Color.parseColor("#E8A33D"))
+                    text = "${plan.priceRub} ₽"
+                    setTextColor(
+                        when {
+                            isSelected && !isLightCtx -> 0xFFFDE68A.toInt()
+                            isSelected -> 0xFFB45309.toInt()
+                            else -> pal.title
+                        }
+                    )
                 }
                 row.setOnClickListener {
-                    AnimationHelper.bounceClick(row, minScale = 0.97f, durationMs = 160)
-                    dialog.dismiss()
-                    onPick(plan.priceRub, plan.days)
+                    AnimationHelper.bounceClick(row, minScale = 0.98f, durationMs = 140)
+                    selectedPlanId = plan.id
+                    renderPlans(currentPlans)
                 }
                 optionsBinding.containerPayOptions.addView(row)
             }
+            updateConfirmButton(plans.firstOrNull { it.id == selectedPlanId })
         }
+
+        confirmBtn.setOnClickListener {
+            val plan = currentPlans.firstOrNull { it.id == selectedPlanId } ?: return@setOnClickListener
+            AnimationHelper.bounceClick(confirmBtn, minScale = 0.97f, durationMs = 140)
+            dialog.dismiss()
+            onPick(plan.priceRub, plan.days)
+        }
+
         renderPlans(AppConfigRepository.config.value.plans.ifEmpty { AppConfig.DEFAULT_PLANS })
         AppConfigRepository.refresh()
         val configJob = lifecycleScope.launch {
@@ -1813,7 +1883,16 @@ class MainActivity : AppCompatActivity() {
         }
         dialog.setOnDismissListener { configJob.cancel() }
         optionsBinding.btnPayOptionsCancel.apply {
-            applySecondaryButtonStyle(this, pal)
+            ViewCompat.setBackgroundTintList(this, null)
+            strokeWidth = 0
+            background = getSettingsGlassCardDrawable(isLightCtx, 15f, SettingsCardVariant.CTA)
+            setTextColor(
+                when {
+                    isLightCtx -> Color.parseColor("#0F172A")
+                    isNewYear -> Color.parseColor("#FFF2CC")
+                    else -> Color.parseColor("#E0F2FE")
+                }
+            )
         }
         optionsBinding.btnPayOptionsCancel.setOnClickListener { dialog.dismiss() }
 
@@ -1890,48 +1969,74 @@ class MainActivity : AppCompatActivity() {
         )
 
         val pal = dialogPalette()
-        dialogBinding.root.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 24f * pal.density
-            setColor(pal.cardBg)
-            setStroke((1.2f * pal.density).toInt(), pal.stroke)
-        }
+        val isLightCtx = currentIsLightContext()
+        val isNewYear = !isLightCtx && isNewYearThemeActive()
+        dialogBinding.root.background =
+            getSettingsGlassCardDrawable(isLightCtx, 24f, SettingsCardVariant.NORMAL)
+        styleSettingsIconTile(
+            dialogBinding.ivSubSparkle,
+            SettingsIconCategory.VIP,
+            isLightCtx,
+            0,
+            active = true,
+            sizeDp = 44f
+        )
         dialogBinding.tvSubTitle.setTextColor(pal.title)
         dialogBinding.tvSubDesc.setTextColor(pal.subtitle)
-        dialogBinding.tvSubFeatures.setTextColor(pal.subtitle)
-        dialogBinding.priceCardBox.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 16f * pal.density
-            setColor(
-                if (ColorUtils.calculateLuminance(pal.cardBg) <= 0.5 && isNewYearThemeActive()) {
-                    Color.parseColor("#142B42")
-                } else {
-                    pal.cardBg
-                }
-            )
-            setStroke((1f * pal.density).toInt(), pal.stroke)
+        dialogBinding.tvSubFeatures.setTextColor(
+            if (isLightCtx) Color.parseColor("#334155") else Color.parseColor("#E4EDF7")
+        )
+        dialogBinding.priceCardBox.background =
+            getSettingsGlassCardDrawable(isLightCtx, 18f, SettingsCardVariant.HIGHLIGHTED)
+        dialogBinding.tvSubPrice.setTextColor(if (isLightCtx) 0xFFB45309.toInt() else 0xFFFDE68A.toInt())
+        dialogBinding.tvSubPlanPeriod.setTextColor(if (isLightCtx) Color.parseColor("#475569") else Color.parseColor("#CBD5E1"))
+        dialogBinding.tvSubHitBadge.apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFFF5C76A.toInt(), 0xFFE2A43B.toInt())
+            ).apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 999f * pal.density
+            }
+            setTextColor(0xFF1C160B.toInt())
         }
-        val accentColor = pal.accent
+        dialogBinding.tvSubDynamicServers.setTextColor(if (isLightCtx) 0xFFB45309.toInt() else 0xFFF2CA6B.toInt())
         dialogBinding.tvSubTrialDesc.setTextColor(pal.subtitle)
-        applySecondaryButtonStyle(dialogBinding.btnSubCheck, pal)
-        // Крестик закрытия: в светлой теме @color/ink_muted почти сливался
-        // с белой карточкой.
         dialogBinding.btnSubCancel.imageTintList = ColorStateList.valueOf(pal.subtitle)
-        styleCircularCloseButton(dialogBinding.btnSubCancel, ColorUtils.calculateLuminance(pal.cardBg) > 0.5)
-        dialogBinding.dividerSubHeader.setBackgroundColor(pal.stroke)
-        // «Попробовать 1 день» и «Оплатить» в светлой теме оставались с
-        // тёмным фоном @color/card: подгоняем под остальные кнопки.
-        dialogBinding.btnSubTrial.backgroundTintList = ColorStateList.valueOf(
-            if (ColorUtils.calculateLuminance(pal.cardBg) <= 0.5 && isNewYearThemeActive()) {
-                Color.parseColor("#19344E")
-            } else {
-                pal.cardBg
+        styleCircularCloseButton(dialogBinding.btnSubCancel, isLightCtx)
+        dialogBinding.dividerSubHeader.setBackgroundColor(currentCardDividerColor())
+
+        ViewCompat.setBackgroundTintList(dialogBinding.btnSubPay, null)
+        dialogBinding.btnSubPay.background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(0xFFD99F3F.toInt(), 0xFFF2CA6B.toInt())
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 15f * pal.density
+        }
+        dialogBinding.btnSubPay.setTextColor(0xFF1C160B.toInt())
+
+        ViewCompat.setBackgroundTintList(dialogBinding.btnSubCheck, null)
+        dialogBinding.btnSubCheck.strokeWidth = 0
+        dialogBinding.btnSubCheck.background =
+            getSettingsGlassCardDrawable(isLightCtx, 15f, SettingsCardVariant.CTA)
+        dialogBinding.btnSubCheck.setTextColor(
+            when {
+                isLightCtx -> Color.parseColor("#0F172A")
+                isNewYear -> Color.parseColor("#FFF2CC")
+                else -> Color.parseColor("#E0F2FE")
             }
         )
-        dialogBinding.btnSubTrial.strokeColor = ColorStateList.valueOf(accentColor)
-        dialogBinding.btnSubTrial.setTextColor(accentColor)
-        dialogBinding.btnSubPay.backgroundTintList = ColorStateList.valueOf(accentColor)
-        dialogBinding.btnSubPay.setTextColor(Color.WHITE)
+
+        ViewCompat.setBackgroundTintList(dialogBinding.btnSubTrial, null)
+        dialogBinding.btnSubTrial.strokeWidth = 0
+        dialogBinding.btnSubTrial.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 15f * pal.density
+            setColor(if (isLightCtx) 0x1AD97706 else 0x18F2CA6B)
+            setStroke((1.2f * pal.density).toInt().coerceAtLeast(1), if (isLightCtx) 0x80D97706.toInt() else 0x8CF2CA6B.toInt())
+        }
+        dialogBinding.btnSubTrial.setTextColor(if (isLightCtx) 0xFFB45309.toInt() else 0xFFFDE6A6.toInt())
 
         val manager = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance
         fun renderPlanSummary(config: AppConfig) {
@@ -3080,21 +3185,6 @@ class MainActivity : AppCompatActivity() {
         val diagIndex = parent.indexOfChild(binding.cardSpeed)
         if (diagIndex >= 0) parent.addView(nodeCard, diagIndex) else parent.addView(nodeCard)
         nodeStatusCard = nodeCard
-        nodeCard.findViewById<View>(R.id.tvNodeStatusAction)?.setOnClickListener {
-            AnimationHelper.bounceClick(it, minScale = 0.93f, durationMs = 150)
-            refreshNodeStatus(force = true)
-        }
-        nodeCard.findViewById<View>(R.id.tvFreeNodesAction)?.setOnClickListener {
-            AnimationHelper.bounceClick(it, minScale = 0.93f, durationMs = 150)
-            nodeStatusCard?.findViewById<TextView>(R.id.tvFreeNodesState)?.let { view ->
-                view.text = getString(R.string.free_nodes_checking)
-                measureFreeNodes(view)
-            }
-        }
-        nodeCard.findViewById<View>(R.id.rowNodeHistory)?.setOnClickListener {
-            AnimationHelper.bounceClick(it, minScale = 0.98f, durationMs = 150)
-            refreshNodeStatus(force = true)
-        }
         nodeCard.findViewById<View>(R.id.rowSessionHistory)?.setOnClickListener {
             AnimationHelper.bounceClick(it, minScale = 0.98f, durationMs = 150)
             showSessionHistoryDialog()
@@ -3114,10 +3204,22 @@ class MainActivity : AppCompatActivity() {
     private var nodeStatusGen = 0
 
     private fun refreshNodeStatus(force: Boolean = false) {
+        // Free/paid node status checks and failure history were intentionally removed from Diagnostics
+        // to eliminate noisy false-positive notifications.
+        return
+    }
+
+    @Suppress("unused")
+    private fun refreshNodeStatusLegacyUnused(force: Boolean = false) {
+        return
+    }
+
+    @Suppress("unused")
+    private fun refreshNodeStatusDeadRefs(force: Boolean = false) {
         val card = nodeStatusCard ?: return
-        val titleView = card.findViewById<TextView>(R.id.tvNodeStatusTitle)
-        val stateView = card.findViewById<TextView>(R.id.tvNodeStatusState) ?: return
-        val historyView = card.findViewById<TextView>(R.id.tvNodeHistory)
+        val titleView: TextView? = null
+        val stateView: TextView = return
+        val historyView: TextView? = null
         if (!force && nodeStatusJob?.isActive == true) return
         nodeStatusJob?.cancel()
         val gen = ++nodeStatusGen
@@ -3638,30 +3740,17 @@ class MainActivity : AppCompatActivity() {
         val bodyColor = themedSubtitleColor(isLightContext, customText)
         val accentColor = themedAccentColor()
 
+        val isNewYear = !isLightContext && isNewYearThemeActive()
+        val customAction = settingsRepository.customActionBtnColor
         val root = dialog.findViewById<LinearLayout>(R.id.dialogTunnelDnsRoot)
-        root.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 24f * density
-            setColor(cardBg)
-            setStroke((1.2f * density).toInt(), stroke)
-        }
+        root.background = getSettingsGlassCardDrawable(isLightContext, 24f, SettingsCardVariant.NORMAL)
         dialog.findViewById<TextView>(R.id.tvTunnelDnsTitle).setTextColor(titleColor)
         dialog.findViewById<TextView>(R.id.tvTunnelDnsSubtitle).setTextColor(bodyColor)
         dialog.findViewById<TextView>(R.id.tvTunnelDnsProgress).setTextColor(bodyColor)
         val testBtn = dialog.findViewById<TextView>(R.id.btnTunnelDnsTest)
         val customBtn = dialog.findViewById<TextView>(R.id.btnTunnelDnsCustom)
-        testBtn.setTextColor(bodyColor)
-        customBtn.setTextColor(accentColor)
-        testBtn.background = GradientDrawable().apply {
-            cornerRadius = 14f * density
-            setColor(ColorUtils.setAlphaComponent(bodyColor, 26))
-            setStroke((1.2f * density).toInt(), stroke)
-        }
-        customBtn.background = GradientDrawable().apply {
-            cornerRadius = 14f * density
-            setColor(ColorUtils.setAlphaComponent(accentColor, 34))
-            setStroke((1.2f * density).toInt(), ColorUtils.setAlphaComponent(accentColor, 170))
-        }
+        styleSettingsActionPill(testBtn, isLightContext, isPrimary = false)
+        styleSettingsActionPill(customBtn, isLightContext, isPrimary = true)
 
         val container = dialog.findViewById<LinearLayout>(R.id.containerTunnelDns)
         val progress = dialog.findViewById<TextView>(R.id.tvTunnelDnsProgress)
@@ -3677,6 +3766,7 @@ class MainActivity : AppCompatActivity() {
 
         fun renderLatency(result: DnsProbeResult) {
             val view = rows[result.server.id] ?: return
+            view.visibility = View.VISIBLE
             view.text = when {
                 !result.reachable -> getString(R.string.tunnel_dns_failed)
                 result.dnsStatus == "REFUSED" -> getString(R.string.tunnel_dns_refused)
@@ -3685,9 +3775,20 @@ class MainActivity : AppCompatActivity() {
                 !result.answered -> getString(R.string.tunnel_dns_no_records)
                 else -> getString(R.string.tunnel_dns_latency_fmt, result.latencyMs)
             }
-            view.setTextColor(
-                if (result.reachable && result.answered) accentColor else bodyColor
-            )
+            val ok = result.reachable && result.answered
+            val (fg, bg, border) = when {
+                !ok -> Triple(0xFFFDA4AF.toInt(), 0x24F43F5E, 0x52FB7185)
+                result.latencyMs < 25 -> Triple(0xFF6EE7B7.toInt(), 0x2410B981, 0x5234D399)
+                result.latencyMs < 60 -> Triple(0xFFFDE68A.toInt(), 0x24F59E0B, 0x52F59E0B)
+                else -> Triple(0xFFFDA4AF.toInt(), 0x24F43F5E, 0x52FB7185)
+            }
+            view.setTextColor(if (isLightContext && ok && result.latencyMs < 25) 0xFF047857.toInt() else fg)
+            view.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 999f * density
+                setColor(bg)
+                setStroke((1f * density).toInt().coerceAtLeast(1), border)
+            }
         }
 
         fun buildRows() {
@@ -3695,39 +3796,44 @@ class MainActivity : AppCompatActivity() {
             container.removeAllViews()
             rows.clear()
             val selectedId = settingsRepository.selectedDnsId
-            for ((index, choice) in choices.withIndex()) {
-                if (index > 0) {
-                    container.addView(View(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            (1f * density).toInt().coerceAtLeast(1)
-                        ).apply {
-                            marginStart = (16f * density).toInt()
-                            marginEnd = (16f * density).toInt()
-                        }
-                        setBackgroundColor(stroke)
-                    })
-                }
+            for (choice in choices) {
+                val isSelected = choice.server.id == selectedId
                 val row = layoutInflater.inflate(R.layout.row_dns_server, container, false)
+                row.background = getSettingsGlassCardDrawable(
+                    isLight = isLightContext,
+                    cornerRadiusDp = 16f,
+                    variant = if (isSelected) SettingsCardVariant.HIGHLIGHTED else SettingsCardVariant.NORMAL
+                )
+                val iconView = row.findViewById<ImageView>(R.id.ivDnsServerIcon)
+                val radioView = row.findViewById<ImageView>(R.id.ivDnsServerRadio)
                 val nameView = row.findViewById<TextView>(R.id.tvDnsServerName)
                 val urlView = row.findViewById<TextView>(R.id.tvDnsServerUrl)
                 val latencyView = row.findViewById<TextView>(R.id.tvDnsServerLatency)
                 val removeView = row.findViewById<TextView>(R.id.btnDnsServerRemove)
                 val isCustom = choice.server.id == XrayVpnController.CUSTOM_DNS_ID
+                styleSettingsIconTile(
+                    iconView,
+                    if (choice.server.id == DnsServer.PLAIN_ID) SettingsIconCategory.DIAG else SettingsIconCategory.SPLIT,
+                    isLightContext,
+                    customAction,
+                    active = isSelected,
+                    sizeDp = 36f
+                )
+                radioView?.setImageResource(
+                    when {
+                        isSelected && isNewYear -> R.drawable.ic_theme_radio_checked_new_year
+                        isSelected -> R.drawable.ic_theme_radio_checked_dark
+                        else -> R.drawable.ic_theme_radio_unchecked
+                    }
+                )
                 removeView.visibility = if (isCustom) View.VISIBLE else View.GONE
                 if (isCustom) {
                     removeView.text = getString(R.string.tunnel_dns_remove)
                     removeView.setTextColor(bodyColor)
-                    removeView.setPadding(
-                        (12f * density).toInt(),
-                        (6f * density).toInt(),
-                        (12f * density).toInt(),
-                        (6f * density).toInt()
-                    )
                     removeView.background = GradientDrawable().apply {
-                        cornerRadius = 12f * density
+                        cornerRadius = 999f * density
                         setColor(ColorUtils.setAlphaComponent(bodyColor, 26))
-                        setStroke((1.2f * density).toInt(), stroke)
+                        setStroke((1f * density).toInt().coerceAtLeast(1), stroke)
                     }
                     removeView.setOnClickListener {
                         AnimationHelper.bounceClick(removeView, minScale = 0.9f, durationMs = 140)
@@ -3741,15 +3847,16 @@ class MainActivity : AppCompatActivity() {
                         AnimationHelper.fadeAndSlideOut(row, toX = -70f, durationMs = 180) { buildRows() }
                     }
                 }
-                nameView.text = getString(choice.nameRes) +
-                        if (choice.server.id == selectedId) "  ✓" else ""
+                nameView.text = getString(choice.nameRes)
                 nameView.setTextColor(
-                    if (choice.server.id == selectedId) accentColor else titleColor
+                    if (isSelected && !isLightContext && isNewYear) 0xFFFDE68A.toInt()
+                    else if (isSelected) accentColor
+                    else titleColor
                 )
                 urlView.text = choice.urlLine(this)
                 urlView.setTextColor(bodyColor)
                 latencyView.text = ""
-                latencyView.setTextColor(bodyColor)
+                latencyView.visibility = View.GONE
                 row.setOnClickListener {
                     AnimationHelper.bounceClick(row, minScale = 0.98f, durationMs = 140)
                     settingsRepository.selectedDnsId = choice.server.id
@@ -3869,12 +3976,7 @@ class MainActivity : AppCompatActivity() {
         val accentColor = themedAccentColor()
 
         val root = dialog.findViewById<LinearLayout>(R.id.dialogTunnelDnsCustomRoot)
-        root.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 24f * density
-            setColor(cardBg)
-            setStroke((1.2f * density).toInt(), stroke)
-        }
+        root.background = getSettingsGlassCardDrawable(isLightContext, 24f, SettingsCardVariant.NORMAL)
         dialog.findViewById<TextView>(R.id.tvTunnelDnsCustomDialogTitle).setTextColor(titleColor)
         dialog.findViewById<TextView>(R.id.tvTunnelDnsCustomDialogBody).setTextColor(bodyColor)
         val input = dialog.findViewById<EditText>(R.id.etTunnelDnsCustomUrl)
@@ -3882,21 +3984,24 @@ class MainActivity : AppCompatActivity() {
         input.hint = getString(R.string.tunnel_dns_custom_hint)
         input.setTextColor(titleColor)
         input.setHintTextColor(bodyColor)
+        val padIn = (12f * density).toInt()
+        input.setPadding(padIn, padIn, padIn, padIn)
+        input.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 12f * density
+            setColor(if (isLightContext) 0xFFF8FAFC.toInt() else 0xCC070E1A.toInt())
+            setStroke((1f * density).toInt().coerceAtLeast(1), if (isLightContext) 0xFFCBD5E1.toInt() else 0x3D94B3D6)
+        }
 
         val cancel = dialog.findViewById<TextView>(R.id.btnTunnelDnsCustomCancel)
         val save = dialog.findViewById<TextView>(R.id.btnTunnelDnsCustomSave)
         cancel.setTextColor(bodyColor)
-        save.setTextColor(accentColor)
         cancel.background = GradientDrawable().apply {
-            cornerRadius = 14f * density
+            cornerRadius = 999f * density
             setColor(ColorUtils.setAlphaComponent(bodyColor, 26))
-            setStroke((1.2f * density).toInt(), stroke)
+            setStroke((1f * density).toInt().coerceAtLeast(1), stroke)
         }
-        save.background = GradientDrawable().apply {
-            cornerRadius = 14f * density
-            setColor(ColorUtils.setAlphaComponent(accentColor, 34))
-            setStroke((1.2f * density).toInt(), ColorUtils.setAlphaComponent(accentColor, 170))
-        }
+        styleSettingsActionPill(save, isLightContext, isPrimary = true)
 
         cancel.setOnClickListener {
             AnimationHelper.bounceClick(it, minScale = 0.94f, durationMs = 140) {
@@ -4407,12 +4512,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncAuroraDiagnostics() {
-        auroraFreeDesc?.text = nodeStatusCard
-            ?.findViewById<TextView>(R.id.tvFreeNodesState)?.text
-            ?: getString(R.string.free_nodes_tap_to_check)
-        auroraPaidDesc?.text = nodeStatusCard
-            ?.findViewById<TextView>(R.id.tvNodeStatusState)?.text
-            ?: getString(R.string.node_status_checking)
         auroraGeoDesc?.text = binding.tvGeoStatus.text
         auroraPerAppDesc?.text = binding.tvPerAppSettingDesc.text
         auroraSpeedDesc?.text = binding.tvSpeedDesc.text
@@ -5232,30 +5331,9 @@ class MainActivity : AppCompatActivity() {
 
         // diagnostics
         val diagGroup = auroraGroupShell(content, getString(R.string.section_diagnostics))
-        auroraFreeDesc = auroraAddRow(diagGroup, AuroraRowSpec(
-            "btn", R.drawable.ic_power,
-            getString(R.string.free_nodes_title),
-            getString(R.string.free_nodes_tap_to_check),
-            "",
-            {
-                nodeStatusCard?.findViewById<TextView>(R.id.tvFreeNodesState)?.let { view ->
-                    view.text = getString(R.string.free_nodes_checking)
-                    measureFreeNodes(view)
-                }
-            },
-            getString(R.string.node_status_refresh)
-        ), true).findViewWithTag<TextView>("au_row_desc")?.also { auroraFreeDesc = it }
-        auroraPaidDesc = auroraAddRow(diagGroup, AuroraRowSpec(
-            "btn", R.drawable.ic_pulse,
-            getString(R.string.node_status_title),
-            getString(R.string.node_status_checking),
-            "",
-            { refreshNodeStatus(force = true) },
-            getString(R.string.node_status_refresh)
-        ), false).findViewWithTag<TextView>("au_row_desc")?.also { auroraPaidDesc = it }
         auroraAddRow(diagGroup, spec(
             "nav", R.drawable.ic_shield, R.string.session_history_title, R.string.session_history_hint, ""
-        ) { showSessionHistoryDialog() }, false)
+        ) { showSessionHistoryDialog() }, true)
         auroraSpeedDesc = auroraAddRow(diagGroup, AuroraRowSpec(
             "nav", R.drawable.ic_speed,
             getString(R.string.setting_speed),
@@ -8114,6 +8192,7 @@ class MainActivity : AppCompatActivity() {
             holder.switch.isChecked = settingsRepository.isPaymentNotificationEnabled
             holder.switch.setOnCheckedChangeListener { _, checked ->
                 settingsRepository.isPaymentNotificationEnabled = checked
+                updateToggleIconTile(holder.icon, SettingsIconCategory.NOTIF, checked)
                 QuickTileCompat.requestNotifyTileUpdate(this)
             }
             holder.row.setOnClickListener {
@@ -8139,6 +8218,7 @@ class MainActivity : AppCompatActivity() {
                     if (blocking) R.string.setting_screenshots_desc
                     else R.string.setting_screenshots_allowed
                 )
+                updateToggleIconTile(holder.icon, SettingsIconCategory.DANGER, !blocking)
             }
             render()
             holder.switch.setOnCheckedChangeListener { _, allowed ->
@@ -8202,6 +8282,7 @@ class MainActivity : AppCompatActivity() {
                 holder.desc.setText(
                     if (checked) R.string.setting_animations_desc else R.string.setting_animations_off
                 )
+                updateToggleIconTile(holder.icon, SettingsIconCategory.ANIMATIONS, checked)
             }
             holder.row.setOnClickListener {
                 AnimationHelper.bounceClick(holder.row, minScale = 0.98f, durationMs = 140)
@@ -8324,9 +8405,6 @@ class MainActivity : AppCompatActivity() {
             SectionSub("sub_tunnel_dns", R.string.tunnel_dns_title)
         )
         "diagnostics" -> listOf(
-            SectionSub("sub_free", R.string.free_nodes_title),
-            SectionSub("sub_paid", R.string.node_status_title),
-            SectionSub("sub_hist", R.string.node_history_title),
             SectionSub("sub_sessions", R.string.session_history_title),
             SectionSub("sub_speed", R.string.setting_speed),
             SectionSub("sub_ping", R.string.setting_auto_ping),
@@ -8358,9 +8436,6 @@ class MainActivity : AppCompatActivity() {
         "sub_sites" -> listOfNotNull(binding.cardCustomWebsites)
         "sub_dns" -> listOfNotNull(privateDnsCard?.findViewById(R.id.rowPrivateDns))
         "sub_tunnel_dns" -> listOfNotNull(privateDnsCard?.findViewById(R.id.rowTunnelDns))
-        "sub_free" -> listOfNotNull(nodeStatusCard?.findViewById(R.id.rowFreeNodes))
-        "sub_paid" -> listOfNotNull(nodeStatusCard?.findViewById(R.id.rowPaidNode))
-        "sub_hist" -> listOfNotNull(nodeStatusCard?.findViewById(R.id.rowNodeHistory))
         "sub_sessions" -> listOfNotNull(nodeStatusCard?.findViewById(R.id.rowSessionHistory))
         "sub_speed" -> listOfNotNull(binding.rowSpeed, binding.containerSpeedExpand)
         "sub_ping" -> listOfNotNull(binding.rowAutoPing, binding.containerAutoPingExpand)
@@ -8522,60 +8597,57 @@ class MainActivity : AppCompatActivity() {
                                 ColorUtils.calculateLuminance(settingsRepository.customBgColor) > 0.5)
                 )
         val customText = settingsRepository.customTextColor
-        val cardBgColor = themedDialogBgColor(isLightContext)
-        val strokeColor = themedDialogStrokeColor(isLightContext)
-        val titleTextColor = themedTitleColor(isLightContext, customText)
+        val customAction = settingsRepository.customActionBtnColor
+        val isNewYear = !isLightContext && isNewYearThemeActive()
         val subtitleTextColor = themedSubtitleColor(isLightContext, customText)
-        val accentColor = themedAccentColor()
-        val innerBtnColor = if (!isLightContext && isNewYearThemeActive()) Color.parseColor("#142B42") else cardBgColor
+        val titleTextColor = themedTitleColor(isLightContext, customText)
+        val strokeColor = themedDialogStrokeColor(isLightContext)
 
         val root = dialog.findViewById<LinearLayout>(R.id.dialogHideSectionsRoot)
-        root.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 24f * density
-            setColor(cardBgColor)
-            setStroke((1.2f * density).toInt(), strokeColor)
-        }
+        root.background = getSettingsGlassCardDrawable(isLightContext, 24f, SettingsCardVariant.NORMAL)
         dialog.findViewById<TextView>(R.id.tvHideSectionsTitle).setTextColor(titleTextColor)
-        dialog.findViewById<TextView>(R.id.tvHideSectionsSubtitle).setTextColor(subtitleTextColor)
+        val subtitleView = dialog.findViewById<TextView>(R.id.tvHideSectionsSubtitle)
+        subtitleView.setTextColor(subtitleTextColor)
 
-        val goBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 18f * density
-            setColor(ColorUtils.setAlphaComponent(accentColor, 34))
-            setStroke((1f * density).toInt(), ColorUtils.setAlphaComponent(accentColor, 150))
-        }
         val hideAll = dialog.findViewById<TextView>(R.id.btnHideAllSections)
         val showAll = dialog.findViewById<TextView>(R.id.btnShowAllSections)
-        hideAll.setTextColor(titleTextColor)
+        hideAll.setTextColor(subtitleTextColor)
         hideAll.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 18f * density
-            setColor(innerBtnColor)
-            setStroke((1f * density).toInt(), strokeColor)
+            cornerRadius = 999f * density
+            setColor(if (isLightContext) 0x120F172A else 0x14FFFFFF)
+            setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
         }
-        showAll.setTextColor(accentColor)
-        showAll.background = goBg
-        dialog.findViewById<TextView>(R.id.tvHideSectionsClose).setTextColor(subtitleTextColor)
-        dialog.findViewById<TextView>(R.id.tvHideSectionsClose).background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 14f * density
-            setColor(innerBtnColor)
-            setStroke((1f * density).toInt(), strokeColor)
-        }
+        styleSettingsActionPill(showAll, isLightContext, isPrimary = false)
+
+        val closeBtn = dialog.findViewById<TextView>(R.id.tvHideSectionsClose)
+        styleSettingsActionPill(closeBtn, isLightContext, isPrimary = true)
         val resetView = dialog.findViewById<TextView>(R.id.btnHideResetView)
-        resetView.setTextColor(subtitleTextColor)
-        resetView.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 14f * density
-            setColor(innerBtnColor)
-            setStroke((1f * density).toInt(), strokeColor)
-        }
+        resetView.background = getSettingsGlassCardDrawable(isLightContext, 14f, SettingsCardVariant.CTA)
+        resetView.setTextColor(
+            when {
+                isLightContext -> Color.parseColor("#0F172A")
+                isNewYear -> Color.parseColor("#FFF2CC")
+                else -> Color.parseColor("#E0F2FE")
+            }
+        )
 
         val container = dialog.findViewById<LinearLayout>(R.id.containerHideSections)
-
         val expanded = mutableSetOf<String>()
         var lockedHeight = 0
+
+        fun groupIconFor(id: String): Pair<Int, SettingsIconCategory> = when (id) {
+            "account" -> R.drawable.ic_user to SettingsIconCategory.VIP
+            "notifications" -> R.drawable.ic_notification to SettingsIconCategory.NOTIF
+            "privacy" -> R.drawable.ic_lock to SettingsIconCategory.PRIVACY
+            "appearance" -> R.drawable.ic_palette to SettingsIconCategory.APPEARANCE
+            "backup" -> R.drawable.ic_download to SettingsIconCategory.BACKUP
+            "animations" -> R.drawable.ic_sparkle to SettingsIconCategory.ANIMATIONS
+            "split" -> R.drawable.ic_globe to SettingsIconCategory.SPLIT
+            "diagnostics" -> R.drawable.ic_gauge to SettingsIconCategory.DIAG
+            "updates" -> R.drawable.ic_refresh to SettingsIconCategory.UPDATE
+            else -> R.drawable.ic_shield to SettingsIconCategory.NOTIF
+        }
 
         fun fitHideList() {
             val scroll = dialog.findViewById<ScrollView>(R.id.scrollHideSections) ?: return
@@ -8598,10 +8670,29 @@ class MainActivity : AppCompatActivity() {
             container.removeAllViews()
             val order = settingsGroupOrder()
             val hidden = settingsRepository.hiddenSections
+            val visibleCount = settingsGroups.count { !hidden.contains(it.id) }
+            subtitleView.text = "${getString(R.string.setting_hide_sections_desc)} ($visibleCount/${settingsGroups.size})"
+
             order.forEachIndexed { index, id ->
                 val group = settingsGroups.first { it.id == id }
                 val isHidden = hidden.contains(id)
                 val isOpen = expanded.contains(id)
+                val (iconRes, iconCat) = groupIconFor(id)
+                val subs = sectionSubs(id)
+                val visibleSubs = subs.count { !hidden.contains(it.key) }
+
+                val card = LinearLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        bottomMargin = (8f * density).toInt()
+                    }
+                    orientation = LinearLayout.VERTICAL
+                    background = getSettingsGlassCardDrawable(isLightContext, 16f, SettingsCardVariant.NORMAL)
+                    alpha = if (isHidden) 0.78f else 1f
+                }
+
                 val row = LinearLayout(this).apply {
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -8609,56 +8700,109 @@ class MainActivity : AppCompatActivity() {
                     )
                     gravity = Gravity.CENTER_VERTICAL
                     orientation = LinearLayout.HORIZONTAL
-                    setPadding(0, (6f * density).toInt(), 0, (6f * density).toInt())
-                }
-                val up = ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams((32f * density).toInt(), (32f * density).toInt())
-                    setImageResource(R.drawable.ic_arrow_up)
-                    imageTintList = ColorStateList.valueOf(
-                        if (!group.reorderable || index == 0) ColorUtils.setAlphaComponent(subtitleTextColor, 90) else subtitleTextColor
+                    setPadding(
+                        (10f * density).toInt(),
+                        (10f * density).toInt(),
+                        (10f * density).toInt(),
+                        (10f * density).toInt()
                     )
-                    setPadding((6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt())
-                    isEnabled = group.reorderable && index != 0
                 }
-                val down = ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams((32f * density).toInt(), (32f * density).toInt())
-                    setImageResource(R.drawable.ic_arrow_down)
-                    imageTintList = ColorStateList.valueOf(
-                        if (!group.reorderable || index == order.size - 1) ColorUtils.setAlphaComponent(subtitleTextColor, 90) else subtitleTextColor
-                    )
-                    setPadding((6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt())
-                    isEnabled = group.reorderable && index != order.size - 1
+
+                val reorderCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = (8f * density).toInt() }
                 }
-                val eye = ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams((40f * density).toInt(), (40f * density).toInt()).apply {
-                        marginStart = (4f * density).toInt()
-                        marginEnd = (10f * density).toInt()
+                fun makeArrowChip(res: Int, enabled: Boolean, topSpace: Boolean): ImageView {
+                    return ImageView(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            (26f * density).toInt(),
+                            (21f * density).toInt()
+                        ).apply { if (topSpace) topMargin = (3f * density).toInt() }
+                        setImageResource(res)
+                        val p = (3f * density).toInt()
+                        setPadding(p, p, p, p)
+                        imageTintList = ColorStateList.valueOf(subtitleTextColor)
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = 6f * density
+                            setColor(if (isLightContext) 0x0F0F172A else 0x12FFFFFF)
+                            setStroke((1f * density).toInt().coerceAtLeast(1), if (isLightContext) 0x1A0F172A else 0x2694B3D6)
+                        }
+                        alpha = if (enabled) 1f else 0.28f
+                        isEnabled = enabled
                     }
-                    setImageResource(
-                        if (isHidden) R.drawable.ic_eye_off else R.drawable.ic_eye
-                    )
-                    imageTintList = ColorStateList.valueOf(if (isHidden) subtitleTextColor else accentColor)
-                    setPadding((6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt())
+                }
+                val up = makeArrowChip(R.drawable.ic_arrow_up, group.reorderable && index != 0, false)
+                val down = makeArrowChip(R.drawable.ic_arrow_down, group.reorderable && index != order.size - 1, true)
+                reorderCol.addView(up)
+                reorderCol.addView(down)
+
+                val catIcon = ImageView(this).apply {
+                    setImageResource(iconRes)
+                    layoutParams = LinearLayout.LayoutParams(
+                        (36f * density).toInt(),
+                        (36f * density).toInt()
+                    ).apply { marginEnd = (10f * density).toInt() }
+                    contentDescription = null
+                }
+                styleSettingsIconTile(catIcon, iconCat, isLightContext, customAction, active = !isHidden, sizeDp = 36f)
+
+                val textsCol = LinearLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    orientation = LinearLayout.VERTICAL
                 }
                 val title = TextView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     setText(group.titleRes)
-                    setTextColor(if (isHidden) subtitleTextColor else titleTextColor)
-                    textSize = 14f
+                    setTextColor(titleTextColor)
+                    alpha = if (isHidden) 0.65f else 1f
+                    textSize = 13.5f
                     setTypeface(typeface, Typeface.BOLD)
                 }
+                val subHint = TextView(this).apply {
+                    text = if (!group.hideable) {
+                        getString(R.string.section_appearance)
+                    } else if (isHidden) {
+                        getString(R.string.hide_all)
+                    } else {
+                        "$visibleSubs / ${subs.size}"
+                    }
+                    setTextColor(subtitleTextColor)
+                    textSize = 11.5f
+                }
+                textsCol.addView(title)
+                if (subs.isNotEmpty()) textsCol.addView(subHint)
+
+                val toggleSwitch = MirageSwitch(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        (42f * density).toInt(),
+                        (24f * density).toInt()
+                    ).apply { marginStart = (6f * density).toInt() }
+                    setLightMode(isLightContext)
+                    val customSw = settingsRepository.customSwitchColor
+                    if (customSw != 0) setActiveColor(customSw) else resetColors(isNewYear)
+                    setChecked(if (group.hideable) !isHidden else true, animate = false)
+                    alpha = if (group.hideable) 1f else 0.5f
+                }
+
                 val expand = ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams((32f * density).toInt(), (32f * density).toInt())
+                    layoutParams = LinearLayout.LayoutParams((28f * density).toInt(), (28f * density).toInt()).apply {
+                        marginStart = (4f * density).toInt()
+                    }
                     setImageResource(R.drawable.ic_chevron_right)
                     rotation = if (isOpen) 90f else 0f
                     imageTintList = ColorStateList.valueOf(subtitleTextColor)
-                    setPadding((6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt())
+                    val p = (5f * density).toInt()
+                    setPadding(p, p, p, p)
                 }
+
                 fun toggleOpen() {
                     if (expanded.contains(id)) expanded.remove(id) else expanded.add(id)
                     refreshRows()
                 }
-                title.setOnClickListener { toggleOpen() }
+                textsCol.setOnClickListener { toggleOpen() }
                 expand.setOnClickListener {
                     AnimationHelper.bounceClick(expand, minScale = 0.88f, durationMs = 140)
                     toggleOpen()
@@ -8684,25 +8828,48 @@ class MainActivity : AppCompatActivity() {
                     refreshRows()
                 }
                 if (group.hideable) {
-                    eye.setOnClickListener {
-                        AnimationHelper.bounceClick(eye, minScale = 0.88f, durationMs = 140)
+                    toggleSwitch.setOnCheckedChangeListener { _, visible ->
                         val mutable = settingsRepository.hiddenSections.toMutableSet()
-                        if (isHidden) mutable.remove(id) else mutable.add(id)
+                        if (visible) mutable.remove(id) else mutable.add(id)
                         settingsRepository.hiddenSections = mutable
                         applySettingsGroups()
                         refreshRows()
                     }
                 } else {
-                    eye.alpha = 0.25f
+                    toggleSwitch.setOnCheckedChangeListener { _, _ ->
+                        toggleSwitch.setChecked(true, animate = false)
+                        Toast.makeText(this, R.string.hide_appearance_locked, Toast.LENGTH_SHORT).show()
+                    }
                 }
-                row.addView(up)
-                row.addView(down)
-                row.addView(eye)
-                row.addView(title)
+
+                row.addView(reorderCol)
+                row.addView(catIcon)
+                row.addView(textsCol)
+                row.addView(toggleSwitch)
                 row.addView(expand)
-                container.addView(row)
-                if (isOpen) {
-                    for (sub in sectionSubs(id)) {
+                card.addView(row)
+
+                if (isOpen && subs.isNotEmpty()) {
+                    card.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            (1f * density).toInt().coerceAtLeast(1)
+                        ).apply {
+                            marginStart = (12f * density).toInt()
+                            marginEnd = (12f * density).toInt()
+                        }
+                        setBackgroundColor(currentCardDividerColor())
+                    })
+                    val subWrap = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(
+                            (14f * density).toInt(),
+                            (4f * density).toInt(),
+                            (12f * density).toInt(),
+                            (8f * density).toInt()
+                        )
+                    }
+                    for (sub in subs) {
                         val subHidden = hidden.contains(sub.key)
                         val subRow = LinearLayout(this).apply {
                             layoutParams = LinearLayout.LayoutParams(
@@ -8711,37 +8878,40 @@ class MainActivity : AppCompatActivity() {
                             )
                             gravity = Gravity.CENTER_VERTICAL
                             orientation = LinearLayout.HORIZONTAL
-                            setPadding((112f * density).toInt(), (4f * density).toInt(), 0, (4f * density).toInt())
-                        }
-                        val subEye = ImageView(this).apply {
-                            layoutParams = LinearLayout.LayoutParams((36f * density).toInt(), (36f * density).toInt()).apply {
-                                marginEnd = (10f * density).toInt()
-                            }
-                            setImageResource(
-                                if (subHidden) R.drawable.ic_eye_off else R.drawable.ic_eye
-                            )
-                            imageTintList = ColorStateList.valueOf(if (subHidden) subtitleTextColor else accentColor)
-                            setPadding((6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt(), (6f * density).toInt())
+                            setPadding((42f * density).toInt(), (6f * density).toInt(), 0, (6f * density).toInt())
                         }
                         val subTitle = TextView(this).apply {
                             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                             setText(sub.titleRes)
-                            setTextColor(if (subHidden) subtitleTextColor else titleTextColor)
+                            setTextColor(if (subHidden || isHidden) subtitleTextColor else titleTextColor)
+                            alpha = if (subHidden || isHidden) 0.55f else 1f
                             textSize = 13f
                         }
-                        subEye.setOnClickListener {
-                            AnimationHelper.bounceClick(subEye, minScale = 0.88f, durationMs = 140)
+                        val subSwitch = MirageSwitch(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(
+                                (38f * density).toInt(),
+                                (22f * density).toInt()
+                            )
+                            setLightMode(isLightContext)
+                            val customSw = settingsRepository.customSwitchColor
+                            if (customSw != 0) setActiveColor(customSw) else resetColors(isNewYear)
+                            setChecked(!subHidden && !isHidden, animate = false)
+                        }
+                        subSwitch.setOnCheckedChangeListener { _, visible ->
                             val mutable = settingsRepository.hiddenSections.toMutableSet()
-                            if (subHidden) mutable.remove(sub.key) else mutable.add(sub.key)
+                            if (visible) mutable.remove(sub.key) else mutable.add(sub.key)
                             settingsRepository.hiddenSections = mutable
                             applySettingsGroups()
                             refreshRows()
                         }
-                        subRow.addView(subEye)
                         subRow.addView(subTitle)
-                        container.addView(subRow)
+                        subRow.addView(subSwitch)
+                        subWrap.addView(subRow)
                     }
+                    card.addView(subWrap)
                 }
+
+                container.addView(card)
             }
             fitHideList()
         }
@@ -8784,13 +8954,13 @@ class MainActivity : AppCompatActivity() {
         val dividerColor = currentCardDividerColor()
         val isNewYear = !isLightContext && isNewYearThemeActive()
         val toggleMapping = listOf(
-            rowPayment to SettingsIconCategory.NOTIF,
-            rowScreenshots to SettingsIconCategory.DANGER,
-            rowAnimations to SettingsIconCategory.ANIMATIONS
+            Triple(rowPayment, SettingsIconCategory.NOTIF, settingsRepository.isPaymentNotificationEnabled),
+            Triple(rowScreenshots, SettingsIconCategory.DANGER, !settingsRepository.isScreenshotBlockingEnabled),
+            Triple(rowAnimations, SettingsIconCategory.ANIMATIONS, settingsRepository.areAnimationsEnabled)
         )
-        toggleMapping.forEach { (holder, category) ->
+        toggleMapping.forEach { (holder, category, isActive) ->
             if (holder == null) return@forEach
-            styleSettingsIconTile(holder.icon, category, isLightContext, customActionColor)
+            styleSettingsIconTile(holder.icon, category, isLightContext, customActionColor, active = isActive)
             holder.title.setTextColor(titleTextColor)
             holder.desc.setTextColor(subtitleTextColor)
             holder.divider?.setBackgroundColor(dividerColor)
@@ -9376,12 +9546,14 @@ class MainActivity : AppCompatActivity() {
         icon: ImageView?,
         category: SettingsIconCategory,
         isLight: Boolean,
-        customAction: Int
+        customAction: Int,
+        active: Boolean = true,
+        sizeDp: Float = 42f
     ) {
         icon ?: return
         val d = resources.displayMetrics.density
-        val sizePx = (42f * d).toInt()
-        val padPx = (11f * d).toInt()
+        val sizePx = (sizeDp * d).toInt()
+        val padPx = ((sizeDp * 0.26f) * d).toInt()
         val marginEndPx = (12f * d).toInt()
         val lp = icon.layoutParams
         if (lp != null) {
@@ -9402,9 +9574,28 @@ class MainActivity : AppCompatActivity() {
         }
         icon.setPadding(padPx, padPx, padPx, padPx)
         icon.scaleType = ImageView.ScaleType.FIT_CENTER
-        icon.background = SettingsIconTileDrawable(category, isLight, d)
-        val tint = if (customAction != 0) customAction else if (isLight) category.lightIcon else category.darkIcon
+        icon.background = SettingsIconTileDrawable(category, isLight, d, active = active)
+        val tint = when {
+            !active -> if (isLight) SettingsIconTileDrawable.INACTIVE_ICON_LIGHT else SettingsIconTileDrawable.INACTIVE_ICON_DARK
+            customAction != 0 -> customAction
+            isLight -> category.lightIcon
+            else -> category.darkIcon
+        }
         icon.imageTintList = ColorStateList.valueOf(tint)
+    }
+
+    private fun updateToggleIconTile(
+        icon: ImageView?,
+        category: SettingsIconCategory,
+        active: Boolean
+    ) {
+        styleSettingsIconTile(
+            icon = icon,
+            category = category,
+            isLight = currentIsLightContext(),
+            customAction = settingsRepository.customActionBtnColor,
+            active = active
+        )
     }
 
     private fun styleSettingsActionPill(
@@ -10206,27 +10397,57 @@ class MainActivity : AppCompatActivity() {
         binding.tvSectionAccount.setTextColor(sectionHeaderColor)
         binding.tvSectionNotifications.setTextColor(sectionHeaderColor)
         binding.cardNotification.background = getSettingsGlassCardDrawable(isLightContext, 18f)
-        styleSettingsIconTile(binding.ivStatusNotificationIcon, SettingsIconCategory.NOTIF, isLightContext, customAction)
+        styleSettingsIconTile(
+            binding.ivStatusNotificationIcon,
+            SettingsIconCategory.NOTIF,
+            isLightContext,
+            customAction,
+            active = settingsRepository.isStatusNotificationEnabled
+        )
         binding.tvStatusNotificationTitle.setTextColor(titleTextColor)
         binding.tvStatusNotificationDesc.setTextColor(subtitleTextColor)
 
-        styleSettingsIconTile(binding.ivQuickSettingsTileIcon, SettingsIconCategory.NOTIF, isLightContext, customAction)
+        styleSettingsIconTile(
+            binding.ivQuickSettingsTileIcon,
+            SettingsIconCategory.NOTIF,
+            isLightContext,
+            customAction,
+            active = settingsRepository.isQuickSettingsTileEnabled
+        )
         binding.tvQuickSettingsTileTitle.setTextColor(titleTextColor)
         binding.tvQuickSettingsTileDesc.setTextColor(subtitleTextColor)
 
         binding.tvSectionPrivacy.setTextColor(sectionHeaderColor)
 
         binding.cardKillSwitch.background = getSettingsGlassCardDrawable(isLightContext, 18f)
-        styleSettingsIconTile(binding.ivKillSwitchIcon, SettingsIconCategory.PRIVACY, isLightContext, customAction)
+        styleSettingsIconTile(
+            binding.ivKillSwitchIcon,
+            SettingsIconCategory.PRIVACY,
+            isLightContext,
+            customAction,
+            active = settingsRepository.isKillSwitchEnabled
+        )
         binding.tvKillSwitchTitle.setTextColor(titleTextColor)
         binding.tvKillSwitchDesc.setTextColor(subtitleTextColor)
         binding.tvSystemVpnDesc.setTextColor(subtitleTextColor)
 
-        styleSettingsIconTile(binding.ivAutoStartIcon, SettingsIconCategory.PRIVACY, isLightContext, customAction)
+        styleSettingsIconTile(
+            binding.ivAutoStartIcon,
+            SettingsIconCategory.PRIVACY,
+            isLightContext,
+            customAction,
+            active = settingsRepository.isAutoStartOnBootEnabled
+        )
         binding.tvAutoStartTitle.setTextColor(titleTextColor)
         binding.tvAutoStartDesc.setTextColor(subtitleTextColor)
 
-        styleSettingsIconTile(binding.ivTelemetryIcon, SettingsIconCategory.PRIVACY, isLightContext, customAction)
+        styleSettingsIconTile(
+            binding.ivTelemetryIcon,
+            SettingsIconCategory.PRIVACY,
+            isLightContext,
+            customAction,
+            active = settingsRepository.isAnonymousTelemetryEnabled
+        )
         binding.tvTelemetryTitle.setTextColor(titleTextColor)
         binding.tvTelemetryDesc.setTextColor(subtitleTextColor)
 
@@ -10239,7 +10460,13 @@ class MainActivity : AppCompatActivity() {
         binding.tvSectionPerAppProxy.setTextColor(sectionHeaderColor)
 
         binding.cardDirectRu.background = getSettingsGlassCardDrawable(isLightContext, 18f)
-        styleSettingsIconTile(binding.ivDirectRuIcon, SettingsIconCategory.SPLIT, isLightContext, customAction)
+        styleSettingsIconTile(
+            binding.ivDirectRuIcon,
+            SettingsIconCategory.SPLIT,
+            isLightContext,
+            customAction,
+            active = settingsRepository.isDirectRuEnabled
+        )
         binding.tvDirectRuTitle.setTextColor(titleTextColor)
         binding.tvDirectRuDesc.setTextColor(subtitleTextColor)
         binding.tvGeoStatus.setTextColor(subtitleTextColor)
@@ -10543,39 +10770,13 @@ class MainActivity : AppCompatActivity() {
         nodeStatusCard?.let { card ->
             card.background = getSettingsGlassCardDrawable(isLightContext, 18f)
             styleSettingsIconTile(
-                card.findViewById(R.id.ivNodeStatusIcon),
-                SettingsIconCategory.DIAG_OK,
-                isLightContext,
-                customActionColor
-            )
-            styleSettingsIconTile(
-                card.findViewById(R.id.ivFreeNodesIcon),
-                SettingsIconCategory.DIAG_OK,
-                isLightContext,
-                customActionColor
-            )
-            styleSettingsIconTile(
-                card.findViewById(R.id.ivNodeHistoryIcon),
-                SettingsIconCategory.DIAG,
-                isLightContext,
-                customActionColor
-            )
-            styleSettingsIconTile(
                 card.findViewById(R.id.ivSessionHistoryIcon),
                 SettingsIconCategory.DIAG,
                 isLightContext,
                 customActionColor
             )
-            card.findViewById<TextView>(R.id.tvNodeStatusTitle)?.setTextColor(titleTextColor)
-            card.findViewById<TextView>(R.id.tvNodeStatusState)?.setTextColor(subtitleTextColor)
-            card.findViewById<TextView>(R.id.tvFreeNodesTitle)?.setTextColor(titleTextColor)
-            card.findViewById<TextView>(R.id.tvFreeNodesState)?.setTextColor(subtitleTextColor)
-            card.findViewById<TextView>(R.id.tvNodeHistoryTitle)?.setTextColor(titleTextColor)
-            card.findViewById<TextView>(R.id.tvNodeHistory)?.setTextColor(subtitleTextColor)
             card.findViewById<TextView>(R.id.tvSessionHistoryTitle)?.setTextColor(titleTextColor)
             card.findViewById<TextView>(R.id.tvSessionHistoryDesc)?.setTextColor(subtitleTextColor)
-            styleSettingsActionPill(card.findViewById(R.id.tvNodeStatusAction), isLightContext, isPrimary = false)
-            styleSettingsActionPill(card.findViewById(R.id.tvFreeNodesAction), isLightContext, isPrimary = false)
         }
     }
 

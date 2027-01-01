@@ -163,13 +163,20 @@ enum class SettingsCardVariant {
 
 /**
  * Pure-Canvas rounded-square icon tile (minSdk 23 safe) matching the modern
- * glassmorphic settings style.
+ * glassmorphic settings style. Supports vivid active (ON) and muted frosted
+ * inactive (OFF) states with no corner dots.
  */
 class SettingsIconTileDrawable(
     private val category: SettingsIconCategory,
     private val isLight: Boolean,
-    private val density: Float
+    private val density: Float,
+    private val active: Boolean = true
 ) : Drawable() {
+
+    companion object {
+        const val INACTIVE_ICON_DARK = 0xFF64748B.toInt()
+        const val INACTIVE_ICON_LIGHT = 0xFF94A3B8.toInt()
+    }
 
     private val rect = RectF()
     private val clipPath = Path()
@@ -201,11 +208,23 @@ class SettingsIconTileDrawable(
         if (w != cachedW || h != cachedH) {
             cachedW = w
             cachedH = h
+            val startColor = when {
+                !active && isLight -> 0xFFF1F5F9.toInt()
+                !active -> 0xAD162030.toInt()
+                isLight -> category.lightStart
+                else -> category.darkStart
+            }
+            val endColor = when {
+                !active && isLight -> 0xFFE2E8F0.toInt()
+                !active -> 0xB50F172A.toInt()
+                isLight -> category.lightEnd
+                else -> category.darkEnd
+            }
             fillPaint.shader = LinearGradient(
                 rect.left, rect.top,
                 rect.right, rect.bottom,
-                if (isLight) category.lightStart else category.darkStart,
-                if (isLight) category.lightEnd else category.darkEnd,
+                startColor,
+                endColor,
                 Shader.TileMode.CLAMP
             )
             clipPath.reset()
@@ -216,13 +235,23 @@ class SettingsIconTileDrawable(
         canvas.clipPath(clipPath)
         canvas.drawRoundRect(rect, corner, corner, fillPaint)
 
-        specularPaint.color = if (isLight) 0x55FFFFFF else 0x24FFFFFF
+        specularPaint.color = when {
+            !active && isLight -> 0x33FFFFFF
+            !active -> 0x0CFFFFFF
+            isLight -> 0x55FFFFFF
+            else -> 0x24FFFFFF
+        }
         specularPaint.strokeWidth = 1f * density
         val topY = rect.top + 0.8f * density
         canvas.drawLine(rect.left + corner * 0.45f, topY, rect.right - corner * 0.45f, topY, specularPaint)
         canvas.restore()
 
-        strokePaint.color = if (isLight) category.lightBorder else category.darkBorder
+        strokePaint.color = when {
+            !active && isLight -> 0xFFCBD5E1.toInt()
+            !active -> 0x2894A3B8
+            isLight -> category.lightBorder
+            else -> category.darkBorder
+        }
         strokePaint.strokeWidth = 1f * density
         canvas.drawRoundRect(rect, corner, corner, strokePaint)
     }

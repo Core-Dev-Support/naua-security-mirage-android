@@ -423,6 +423,8 @@
     <string name="sub_export_button">Ключ и QR-код для других устройств</string>
     <string name="sub_per_day_prefix">от %1$s ₽ в день</string>
     <string name="sub_dynamic_servers_fmt">VIP-серверы: %1$s</string>
+    <string name="sub_pay_confirm_fmt">Оплатить %1$d ₽ · %2$s</string>
+    <string name="sub_pay_secure_hint">СБП или банковская карта · без автосписаний</string>
     <string name="export_dialog_title">Ключ для других устройств</string>
     <string name="export_dialog_subtitle">Используйте на ПК, ТВ или iPhone/iPad</string>
     <string name="export_qr_content_desc">QR-код подписки и ключей</string>
