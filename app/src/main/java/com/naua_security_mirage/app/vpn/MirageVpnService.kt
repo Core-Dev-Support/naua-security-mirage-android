@@ -89,6 +89,8 @@ class MirageVpnService : VpnService() {
 
      
     private var establishedTunMtu: Int = 0
+    @Volatile
+    private var activeSessionIsVip: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
@@ -476,6 +478,7 @@ class MirageVpnService : VpnService() {
                 }
 
                 _activeServer.value = activeServer
+                activeSessionIsVip = isPaidPlan
                 _sessionSeconds.value = 0L
                 pingSamples.clear()
                 val seedPing = if (activeServer.pingMs in 1..9998) {
@@ -1663,11 +1666,24 @@ class MirageVpnService : VpnService() {
         _vpnState.value = VpnState.DISCONNECTED
         _activePing.value = -1L
         pingSamples.clear()
-        val finishedServer = _activeServer.value?.tag
+        val finishedServerObj = _activeServer.value
+        val finishedServer = finishedServerObj?.tag
         val finishedSeconds = _sessionSeconds.value
-        if (finishedServer != null) {
-            com.naua_security_mirage.app.data.SessionJournal.add(this, finishedServer, finishedSeconds)
+        if (finishedServer != null && finishedServerObj != null) {
+            val protoLabel = when {
+                finishedServerObj.isHysteria2 -> "Hysteria 2"
+                finishedServerObj.isXhttp -> "XHTTP"
+                else -> finishedServerObj.network.uppercase()
+            }
+            com.naua_security_mirage.app.data.SessionJournal.add(
+                this,
+                finishedServer,
+                finishedSeconds,
+                protocol = protoLabel,
+                isVip = activeSessionIsVip
+            )
         }
+        activeSessionIsVip = false
         _sessionSeconds.value = 0L
         _activeSpeed.value = SpeedInfo(0L, 0L, isEnabled = false)
         _activeServer.value = null

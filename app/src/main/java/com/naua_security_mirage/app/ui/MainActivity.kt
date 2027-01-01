@@ -9114,6 +9114,7 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.92f).toInt(),
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
+        dialog.window?.setDimAmount(0.72f)
         val density = resources.displayMetrics.density
         val hasWallpaper = !settingsRepository.customBgImagePath.isNullOrEmpty() &&
                 java.io.File(settingsRepository.customBgImagePath ?: "").exists()
@@ -9122,53 +9123,372 @@ class MainActivity : AppCompatActivity() {
                         (settingsRepository.customBgColor != 0 &&
                                 ColorUtils.calculateLuminance(settingsRepository.customBgColor) > 0.5)
                 )
+        val isNewYear = !isLightContext && isNewYearThemeActive()
         val customText = settingsRepository.customTextColor
-        val cardBgColor = themedDialogBgColor(isLightContext)
+        val customAction = settingsRepository.customActionBtnColor
         val strokeColor = themedDialogStrokeColor(isLightContext)
         val titleColor = themedTitleColor(isLightContext, customText)
         val bodyColor = themedSubtitleColor(isLightContext, customText)
 
         val root = dialog.findViewById<LinearLayout>(R.id.dialogSessionHistoryRoot)
-        root.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 24f * density
-            setColor(cardBgColor)
-            setStroke((1.2f * density).toInt(), strokeColor)
-        }
-        dialog.findViewById<TextView>(R.id.tvSessionHistoryDialogTitle).setTextColor(titleColor)
-        val innerBtnColor = if (!isLightContext && isNewYearThemeActive()) Color.parseColor("#142B42") else cardBgColor
-        val close = dialog.findViewById<TextView>(R.id.tvSessionHistoryClose)
-        close.setTextColor(bodyColor)
-        close.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 14f * density
-            setColor(innerBtnColor)
-            setStroke((1f * density).toInt(), strokeColor)
-        }
-        close.setOnClickListener { dialog.dismiss() }
+        root.background = getSettingsGlassCardDrawable(isLightContext, 24f, SettingsCardVariant.DIALOG)
 
-        val container = dialog.findViewById<LinearLayout>(R.id.containerSessionHistory)
-        val entries = com.naua_security_mirage.app.data.SessionJournal.list(this)
-        if (entries.isEmpty()) {
-            val empty = TextView(this).apply {
-                text = getString(R.string.session_history_empty)
-                setTextColor(bodyColor)
-                textSize = 13f
-                setPadding(0, (8f * density).toInt(), 0, (8f * density).toInt())
-            }
-            container.addView(empty)
-        } else {
-            val dateFormat = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
-            for (entry in entries) {
-                val line = TextView(this).apply {
-                    text = "${dateFormat.format(java.util.Date(entry.startedAt))} · ${entry.node} · ${formatSessionDuration(entry.seconds)}"
-                    setTextColor(bodyColor)
-                    textSize = 13f
-                    setPadding(0, (6f * density).toInt(), 0, (6f * density).toInt())
-                }
-                container.addView(line)
+        styleSettingsIconTile(
+            dialog.findViewById(R.id.ivSessionHistoryDialogIcon),
+            if (isNewYear) SettingsIconCategory.VIP else SettingsIconCategory.DIAG,
+            isLightContext,
+            customAction,
+            active = true,
+            sizeDp = 40f
+        )
+        dialog.findViewById<TextView>(R.id.tvSessionHistoryDialogTitle).setTextColor(titleColor)
+        dialog.findViewById<TextView>(R.id.tvSessionHistoryDialogSubtitle).setTextColor(bodyColor)
+        val closeX = dialog.findViewById<ImageView>(R.id.btnSessionHistoryCloseX)
+        closeX.imageTintList = ColorStateList.valueOf(bodyColor)
+        styleCircularCloseButton(closeX, isLightContext)
+        closeX.setOnClickListener { dialog.dismiss() }
+
+        val cellFill = when {
+            isLightContext -> 0xFFF1F5F9.toInt()
+            isNewYear -> 0x66060D1A
+            else -> 0x66060D1A
+        }
+        val cellStroke = if (isLightContext) 0xFFE2E8F0.toInt() else 0x2E94B3D6
+        listOf(R.id.cellSessionStatCount, R.id.cellSessionStatTotal, R.id.cellSessionStatTop).forEach { id ->
+            dialog.findViewById<View>(id).background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 14f * density
+                setColor(cellFill)
+                setStroke((1f * density).toInt().coerceAtLeast(1), cellStroke)
             }
         }
+        listOf(R.id.tvSessionStatCountLabel, R.id.tvSessionStatTotalLabel, R.id.tvSessionStatTopLabel).forEach { id ->
+            dialog.findViewById<TextView>(id).setTextColor(bodyColor)
+        }
+        val tvStatCount = dialog.findViewById<TextView>(R.id.tvSessionStatCount).apply { setTextColor(titleColor) }
+        val tvStatTotal = dialog.findViewById<TextView>(R.id.tvSessionStatTotal).apply {
+            setTextColor(if (isLightContext) 0xFF047857.toInt() else 0xFF6EE7B7.toInt())
+        }
+        val tvStatTop = dialog.findViewById<TextView>(R.id.tvSessionStatTop).apply {
+            setTextColor(when {
+                isLightContext -> 0xFFB45309.toInt()
+                isNewYear -> 0xFFFDE68A.toInt()
+                else -> 0xFF7DD3FC.toInt()
+            })
+        }
+
+        val summaryStrip = dialog.findViewById<View>(R.id.layoutSessionSummary)
+        val filterBar = dialog.findViewById<LinearLayout>(R.id.layoutSessionFilterBar).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 14f * density
+                setColor(if (isLightContext) 0xFFE2E8F0.toInt() else 0x80060D1A.toInt())
+                setStroke((1f * density).toInt().coerceAtLeast(1), cellStroke)
+            }
+        }
+        val btnFilterAll = dialog.findViewById<TextView>(R.id.btnSessionFilterAll)
+        val btnFilterVip = dialog.findViewById<TextView>(R.id.btnSessionFilterVip)
+        val btnFilterFree = dialog.findViewById<TextView>(R.id.btnSessionFilterFree)
+        dialog.findViewById<View>(R.id.dividerSessionFooter).setBackgroundColor(strokeColor)
+
+        val closeBtn = dialog.findViewById<TextView>(R.id.tvSessionHistoryClose)
+        styleSettingsActionPill(closeBtn, isLightContext, isPrimary = true)
+        closeBtn.setOnClickListener { dialog.dismiss() }
+
+        val clearBtn = dialog.findViewById<TextView>(R.id.btnSessionHistoryClear)
+        val container = dialog.findViewById<LinearLayout>(R.id.containerSessionHistory)
+        val hUnit = getString(R.string.session_history_unit_h)
+        val mUnit = getString(R.string.session_history_unit_m)
+        val sUnit = getString(R.string.session_history_unit_s)
+        val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+        val dayFmt = java.text.SimpleDateFormat("d MMMM", java.util.Locale.getDefault())
+
+        var entries = com.naua_security_mirage.app.data.SessionJournal.list(this)
+        var activeFilter = "all"
+        var confirmClear = false
+        val clearResetHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val clearResetRunnable = Runnable {
+            confirmClear = false
+            if (dialog.isShowing) {
+                clearBtn.text = getString(R.string.session_history_clear)
+                clearBtn.setTextColor(if (isLightContext) 0xFFBE123C.toInt() else 0xFFFDA4AF.toInt())
+                clearBtn.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 999f * density
+                    setColor(if (isLightContext) 0x1AF43F5E else 0x1FF43F5E)
+                    setStroke((1f * density).toInt().coerceAtLeast(1), if (isLightContext) 0x66E11D48 else 0x59FB7185)
+                }
+            }
+        }
+        dialog.setOnDismissListener { clearResetHandler.removeCallbacks(clearResetRunnable) }
+
+        fun styleFilterPills() {
+            val pills = listOf(
+                btnFilterAll to "all",
+                btnFilterVip to "vip",
+                btnFilterFree to "free"
+            )
+            for ((view, key) in pills) {
+                val active = key == activeFilter
+                if (active) {
+                    view.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 11f * density
+                        setColor(when {
+                            isLightContext -> Color.WHITE
+                            isNewYear -> 0x33F2CA6B
+                            else -> 0x3338BDF8
+                        })
+                        setStroke(
+                            (1f * density).toInt().coerceAtLeast(1),
+                            when {
+                                isLightContext -> 0xFFCBD5E1.toInt()
+                                isNewYear -> 0x66F2CA6B
+                                else -> 0x6638BDF8
+                            }
+                        )
+                    }
+                    view.setTextColor(when {
+                        isLightContext -> Color.parseColor("#0F172A")
+                        isNewYear -> 0xFFFDE68A.toInt()
+                        else -> 0xFF7DD3FC.toInt()
+                    })
+                } else {
+                    view.background = null
+                    view.setTextColor(bodyColor)
+                }
+            }
+        }
+
+        fun updateClearButton() {
+            if (entries.isEmpty()) {
+                clearBtn.isEnabled = false
+                clearBtn.alpha = 0.45f
+                clearBtn.text = getString(R.string.session_history_clear)
+                clearBtn.setTextColor(bodyColor)
+                clearBtn.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 999f * density
+                    setColor(if (isLightContext) 0x100F172A else 0x14FFFFFF)
+                    setStroke((1f * density).toInt().coerceAtLeast(1), cellStroke)
+                }
+            } else if (confirmClear) {
+                clearBtn.isEnabled = true
+                clearBtn.alpha = 1f
+                clearBtn.text = getString(R.string.session_history_clear_confirm)
+                clearBtn.setTextColor(Color.WHITE)
+                clearBtn.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 999f * density
+                    setColor(0xFFE11D48.toInt())
+                    setStroke((1f * density).toInt().coerceAtLeast(1), 0xFFFB7185.toInt())
+                }
+            } else {
+                clearBtn.isEnabled = true
+                clearBtn.alpha = 1f
+                clearBtn.text = getString(R.string.session_history_clear)
+                clearBtn.setTextColor(if (isLightContext) 0xFFBE123C.toInt() else 0xFFFDA4AF.toInt())
+                clearBtn.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 999f * density
+                    setColor(if (isLightContext) 0x1AF43F5E else 0x1FF43F5E)
+                    setStroke((1f * density).toInt().coerceAtLeast(1), if (isLightContext) 0x66E11D48 else 0x59FB7185)
+                }
+            }
+        }
+
+        fun dayLabel(timestampMs: Long): String {
+            val todayCal = java.util.Calendar.getInstance()
+            val entryCal = java.util.Calendar.getInstance().apply { timeInMillis = timestampMs }
+            val sameYear = todayCal.get(java.util.Calendar.YEAR) == entryCal.get(java.util.Calendar.YEAR)
+            val diffDays = todayCal.get(java.util.Calendar.DAY_OF_YEAR) - entryCal.get(java.util.Calendar.DAY_OF_YEAR)
+            return when {
+                sameYear && diffDays == 0 -> getString(R.string.session_history_today)
+                sameYear && diffDays == 1 -> getString(R.string.session_history_yesterday)
+                else -> dayFmt.format(java.util.Date(timestampMs))
+            }
+        }
+
+        fun renderEntries() {
+            val filtered = when (activeFilter) {
+                "vip" -> entries.filter { com.naua_security_mirage.app.data.SessionJournal.inferIsVip(it) }
+                "free" -> entries.filter { !com.naua_security_mirage.app.data.SessionJournal.inferIsVip(it) }
+                else -> entries
+            }
+            val totalSeconds = filtered.sumOf { it.seconds }
+            tvStatCount.text = filtered.size.toString()
+            tvStatTotal.text = if (filtered.isEmpty()) "0$mUnit"
+            else com.naua_security_mirage.app.data.SessionJournal.formatCompactDuration(totalSeconds, hUnit, mUnit, sUnit)
+            tvStatTop.text = com.naua_security_mirage.app.data.SessionJournal.topNodeLabel(filtered)
+
+            summaryStrip.alpha = if (entries.isEmpty()) 0.5f else 1f
+            filterBar.visibility = if (entries.isEmpty()) View.GONE else View.VISIBLE
+            styleFilterPills()
+            updateClearButton()
+
+            container.removeAllViews()
+            if (filtered.isEmpty()) {
+                val emptyBox = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER
+                    val p = (20f * density).toInt()
+                    setPadding(p, (24f * density).toInt(), p, (24f * density).toInt())
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 18f * density
+                        setColor(if (isLightContext) 0xFFF8FAFC.toInt() else 0x55060D1A)
+                        setStroke(
+                            (1f * density).toInt().coerceAtLeast(1),
+                            if (isLightContext) 0xFFCBD5E1.toInt() else 0x3D94B3D6,
+                            5f * density,
+                            4f * density
+                        )
+                    }
+                }
+                val emptyTitle = TextView(this).apply {
+                    text = getString(
+                        if (entries.isEmpty()) R.string.session_history_empty_title
+                        else R.string.session_history_empty_filter
+                    )
+                    setTextColor(titleColor)
+                    textSize = 14f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    gravity = android.view.Gravity.CENTER
+                }
+                emptyBox.addView(emptyTitle)
+                if (entries.isEmpty()) {
+                    val emptyDesc = TextView(this).apply {
+                        text = getString(R.string.session_history_empty)
+                        setTextColor(bodyColor)
+                        textSize = 12f
+                        gravity = android.view.Gravity.CENTER
+                        setPadding(0, (6f * density).toInt(), 0, 0)
+                    }
+                    emptyBox.addView(emptyDesc)
+                }
+                container.addView(emptyBox)
+                return
+            }
+
+            val grouped = linkedMapOf<String, MutableList<com.naua_security_mirage.app.data.SessionJournal.Entry>>()
+            for (entry in filtered) {
+                val label = dayLabel(entry.startedAt)
+                grouped.getOrPut(label) { mutableListOf() }.add(entry)
+            }
+
+            grouped.entries.forEachIndexed { idx, (label, dayItems) ->
+                val dayHeader = TextView(this).apply {
+                    text = label
+                    setTextColor(bodyColor)
+                    textSize = 11.5f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding(
+                        (4f * density).toInt(),
+                        if (idx == 0) 0 else (8f * density).toInt(),
+                        (4f * density).toInt(),
+                        (6f * density).toInt()
+                    )
+                }
+                container.addView(dayHeader)
+
+                for (entry in dayItems) {
+                    val row = layoutInflater.inflate(R.layout.row_session_history, container, false)
+                    row.background = getSettingsGlassCardDrawable(isLightContext, 16f, SettingsCardVariant.NORMAL)
+
+                    val flagView = row.findViewById<TextView>(R.id.tvSessionFlag)
+                    flagView.text = com.naua_security_mirage.app.data.SessionJournal.detectNodeFlag(entry.node)
+                    flagView.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 11f * density
+                        setColor(if (isLightContext) 0xFFF1F5F9.toInt() else 0xB309111F.toInt())
+                        setStroke((1f * density).toInt().coerceAtLeast(1), cellStroke)
+                    }
+
+                    val nameView = row.findViewById<TextView>(R.id.tvSessionNodeName)
+                    nameView.text = com.naua_security_mirage.app.data.SessionJournal.stripLeadingFlag(entry.node)
+                    nameView.setTextColor(titleColor)
+
+                    val isVip = com.naua_security_mirage.app.data.SessionJournal.inferIsVip(entry)
+                    val tierView = row.findViewById<TextView>(R.id.tvSessionTierBadge)
+                    tierView.text = getString(if (isVip) R.string.session_history_tier_vip else R.string.session_history_tier_free)
+                    tierView.setTextColor(when {
+                        isVip && isLightContext -> 0xFFB45309.toInt()
+                        isVip -> 0xFFFDE68A.toInt()
+                        isLightContext -> 0xFF475569.toInt()
+                        else -> 0xFFCBD5E1.toInt()
+                    })
+                    tierView.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 6f * density
+                        setColor(if (isVip) 0x26F59E0B else 0x2664748B)
+                        setStroke((1f * density).toInt().coerceAtLeast(1), if (isVip) 0x52FBBF24 else 0x4594A3B8)
+                    }
+
+                    val endMs = entry.startedAt + entry.seconds.coerceAtLeast(0L) * 1000L
+                    val timeView = row.findViewById<TextView>(R.id.tvSessionTimeRange)
+                    timeView.text = "${timeFmt.format(java.util.Date(entry.startedAt))} — ${timeFmt.format(java.util.Date(endMs))}"
+                    timeView.setTextColor(bodyColor)
+
+                    val protoView = row.findViewById<TextView>(R.id.tvSessionProtoBadge)
+                    if (entry.protocol.isNotBlank()) {
+                        protoView.visibility = View.VISIBLE
+                        protoView.text = entry.protocol
+                        val isHy2 = entry.protocol.contains("hysteria", ignoreCase = true)
+                        protoView.setTextColor(when {
+                            isHy2 && isLightContext -> 0xFF0E7490.toInt()
+                            isHy2 -> 0xFF67E8F9.toInt()
+                            isLightContext -> 0xFF4338CA.toInt()
+                            else -> 0xFFA5B4FC.toInt()
+                        })
+                        protoView.background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = 6f * density
+                            setColor(if (isHy2) 0x1F06B6D4 else 0x1F6366F1)
+                            setStroke((1f * density).toInt().coerceAtLeast(1), if (isHy2) 0x4A22D3EE else 0x4A818CF8)
+                        }
+                    } else {
+                        protoView.visibility = View.GONE
+                    }
+
+                    val durView = row.findViewById<TextView>(R.id.tvSessionDuration)
+                    durView.text = com.naua_security_mirage.app.data.SessionJournal.formatCompactDuration(
+                        entry.seconds, hUnit, mUnit, sUnit
+                    )
+                    durView.setTextColor(if (isLightContext) 0xFF047857.toInt() else 0xFF6EE7B7.toInt())
+                    durView.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 999f * density
+                        setColor(if (isLightContext) 0x1A10B981 else 0x1F10B981)
+                        setStroke((1f * density).toInt().coerceAtLeast(1), if (isLightContext) 0x52059669 else 0x4A34D399)
+                    }
+
+                    container.addView(row)
+                }
+            }
+        }
+
+        btnFilterAll.setOnClickListener { activeFilter = "all"; renderEntries() }
+        btnFilterVip.setOnClickListener { activeFilter = "vip"; renderEntries() }
+        btnFilterFree.setOnClickListener { activeFilter = "free"; renderEntries() }
+
+        clearBtn.setOnClickListener {
+            if (entries.isEmpty()) return@setOnClickListener
+            if (!confirmClear) {
+                confirmClear = true
+                updateClearButton()
+                clearResetHandler.removeCallbacks(clearResetRunnable)
+                clearResetHandler.postDelayed(clearResetRunnable, 3200L)
+            } else {
+                clearResetHandler.removeCallbacks(clearResetRunnable)
+                confirmClear = false
+                com.naua_security_mirage.app.data.SessionJournal.clear(this)
+                entries = emptyList()
+                renderEntries()
+                Toast.makeText(this, R.string.session_history_cleared, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        renderEntries()
         dialog.show()
         AnimationHelper.popIn(root, durationMs = 220)
         AnimationHelper.attachPressAnimations(root)
