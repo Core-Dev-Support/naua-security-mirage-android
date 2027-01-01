@@ -83,13 +83,20 @@ class MirageSwitch @JvmOverloads constructor(
         invalidate()
     }
 
-    fun resetColors() {
-        trackOnColor = Color.parseColor("#E67E22")
-        trackBorderOnColor = Color.parseColor("#F39C12")
-        trackOffColor = if (lightMode) Color.parseColor("#E2E8F0") else Color.parseColor("#1F2333")
-        trackBorderOffColor = if (lightMode) Color.parseColor("#CBD5E1") else Color.parseColor("#32384E")
-        thumbOffColor = if (lightMode) Color.parseColor("#94A3B8") else Color.parseColor("#9AA0B4")
-        thumbOnColor = Color.parseColor("#FFFFFF")
+    fun resetColors(isNewYear: Boolean = false) {
+        if (isNewYear) {
+            trackOnColor = 0xFFE5B552.toInt()
+            trackBorderOnColor = 0xFFF2CA6B.toInt()
+            trackOffColor = if (lightMode) 0xFFE2E8F0.toInt() else 0xFF223247.toInt()
+            trackBorderOffColor = if (lightMode) 0xFFCBD5E1.toInt() else 0xFF3D5570.toInt()
+        } else {
+            trackOnColor = 0xFF0EA5E9.toInt()
+            trackBorderOnColor = 0xFF38BDF8.toInt()
+            trackOffColor = if (lightMode) 0xFFE2E8F0.toInt() else 0xFF1C2A3B.toInt()
+            trackBorderOffColor = if (lightMode) 0xFFCBD5E1.toInt() else 0xFF344A61.toInt()
+        }
+        thumbOffColor = if (lightMode) 0xFF94A3B8.toInt() else 0xFF9AA0B4.toInt()
+        thumbOnColor = Color.WHITE
         invalidate()
     }
 

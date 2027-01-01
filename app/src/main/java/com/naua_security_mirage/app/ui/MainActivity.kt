@@ -56,6 +56,10 @@ import com.naua_security_mirage.app.data.repository.PingRepository
 import com.naua_security_mirage.app.data.repository.SettingsRepository
 import com.naua_security_mirage.app.data.repository.VlessKeyRepository
 import com.naua_security_mirage.app.databinding.ActivityMainBinding
+import com.naua_security_mirage.app.ui.view.SettingsCardVariant
+import com.naua_security_mirage.app.ui.view.SettingsGlassCardDrawable
+import com.naua_security_mirage.app.ui.view.SettingsIconCategory
+import com.naua_security_mirage.app.ui.view.SettingsIconTileDrawable
 import com.naua_security_mirage.app.vpn.BelarusNodeMonitor
 import com.naua_security_mirage.app.vpn.MirageVpnService
 import com.naua_security_mirage.app.vpn.NodeEventStore
@@ -63,6 +67,7 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -1496,7 +1501,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateAccountCardUI() {
-        styleAccentChip(binding.cardAccount.btnAccountLogin)
+        val isLightCtx = currentIsLightContext()
         val user = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance.currentUser.value
         val sub = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance.subscription.value
         val isActive = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance.hasActiveSubscription()
@@ -1563,6 +1568,13 @@ class MainActivity : AppCompatActivity() {
             }
             restyleAllCardDividers()
         }
+        applyAccountCardBackground(isLightCtx)
+        styleSettingsIconTile(
+            binding.cardAccount.ivAccountAvatar,
+            if (isActive) SettingsIconCategory.VIP else SettingsIconCategory.ACCOUNT,
+            isLightCtx,
+            settingsRepository.customActionBtnColor
+        )
     }
 
     private fun updateHeaderVipFrame(hasActive: Boolean) {
@@ -7870,7 +7882,8 @@ class MainActivity : AppCompatActivity() {
         val row: View,
         val icon: ImageView,
         val title: TextView,
-        val desc: TextView
+        val desc: TextView,
+        val arrow: ImageView? = null
     )
 
     private fun addChevronRow(
@@ -7904,17 +7917,18 @@ class MainActivity : AppCompatActivity() {
             card.addView(divider)
             card.addView(row)
         }
-        val arrow = row.findViewById<View>(R.id.rowChevronArrow)
+        val arrow = row.findViewById<ImageView>(R.id.rowChevronArrow)
         val holder = ChevronRow(
             row = row,
             icon = row.findViewById(R.id.rowChevronIcon),
             title = row.findViewById(R.id.rowChevronTitle),
-            desc = row.findViewById(R.id.rowChevronDesc)
+            desc = row.findViewById(R.id.rowChevronDesc),
+            arrow = arrow
         )
         holder.icon.setImageResource(iconRes)
         holder.title.setText(titleRes)
         holder.desc.setText(descRes)
-        arrow?.visibility = View.GONE
+        arrow?.visibility = View.VISIBLE
         row.id = View.NO_ID
         holder.icon.id = View.NO_ID
         holder.title.id = View.NO_ID
@@ -8435,7 +8449,7 @@ class MainActivity : AppCompatActivity() {
     private fun cleanupDividers(card: ViewGroup) {
         val density = resources.displayMetrics.density
         val maxPx = (2f * density).toInt().coerceAtLeast(2)
-        val stroke = currentCardStrokeColor()
+        val stroke = currentCardDividerColor()
         val kids = (0 until card.childCount).map { card.getChildAt(it) }
         fun isDivider(view: View): Boolean {
             if (view.javaClass != View::class.java) return false
@@ -8454,15 +8468,24 @@ class MainActivity : AppCompatActivity() {
         paintNestedDividers(card, maxPx, stroke)
     }
 
-    private fun currentCardStrokeColor(): Int {
+    private fun currentIsLightContext(): Boolean {
         val hasWallpaper = !settingsRepository.customBgImagePath.isNullOrEmpty() &&
-                java.io.File(settingsRepository.customBgImagePath ?: "").exists()
-        val isLightContext = !hasWallpaper && (
-                settingsRepository.themePreset == SettingsRepository.THEME_LIGHT ||
-                        (settingsRepository.customBgColor != 0 &&
-                                ColorUtils.calculateLuminance(settingsRepository.customBgColor) > 0.5)
-                )
-        return themedDialogStrokeColor(isLightContext)
+            java.io.File(settingsRepository.customBgImagePath ?: "").exists()
+        return !hasWallpaper && (
+            settingsRepository.themePreset == SettingsRepository.THEME_LIGHT ||
+                (settingsRepository.customBgColor != 0 &&
+                    ColorUtils.calculateLuminance(settingsRepository.customBgColor) > 0.5)
+            )
+    }
+
+    private fun currentCardDividerColor(): Int = when {
+        currentIsLightContext() -> Color.parseColor("#E2E8F0")
+        isNewYearThemeActive() -> 0x20F2CA6B
+        else -> 0x2094B3D6
+    }
+
+    private fun currentCardStrokeColor(): Int {
+        return themedDialogStrokeColor(currentIsLightContext())
     }
 
     private fun setupHideSectionsEntry() {
@@ -8756,24 +8779,32 @@ class MainActivity : AppCompatActivity() {
         isLightContext: Boolean,
         titleTextColor: Int,
         subtitleTextColor: Int,
-        accentColor: Int,
+        customActionColor: Int,
         sectionHeaderColor: Int
     ) {
-        val strokeColor = themedDialogStrokeColor(isLightContext)
-        listOfNotNull(rowPayment, rowScreenshots, rowAnimations).forEach { holder ->
-            holder.icon.imageTintList = ColorStateList.valueOf(accentColor)
+        val dividerColor = currentCardDividerColor()
+        val isNewYear = !isLightContext && isNewYearThemeActive()
+        val toggleMapping = listOf(
+            rowPayment to SettingsIconCategory.NOTIF,
+            rowScreenshots to SettingsIconCategory.DANGER,
+            rowAnimations to SettingsIconCategory.ANIMATIONS
+        )
+        toggleMapping.forEach { (holder, category) ->
+            if (holder == null) return@forEach
+            styleSettingsIconTile(holder.icon, category, isLightContext, customActionColor)
             holder.title.setTextColor(titleTextColor)
             holder.desc.setTextColor(subtitleTextColor)
-            holder.divider?.setBackgroundColor(strokeColor)
+            holder.divider?.setBackgroundColor(dividerColor)
             holder.switch.setLightMode(isLightContext)
             val customSwitch = settingsRepository.customSwitchColor
             if (customSwitch != 0) holder.switch.setActiveColor(customSwitch)
-            else holder.switch.resetColors()
+            else holder.switch.resetColors(isNewYear)
         }
         listOfNotNull(rowExportSettings, rowImportSettings).forEach { holder ->
-            holder.icon.imageTintList = ColorStateList.valueOf(accentColor)
+            styleSettingsIconTile(holder.icon, SettingsIconCategory.BACKUP, isLightContext, customActionColor)
             holder.title.setTextColor(titleTextColor)
             holder.desc.setTextColor(subtitleTextColor)
+            holder.arrow?.imageTintList = ColorStateList.valueOf(subtitleTextColor)
         }
 
         rowScreenshots?.desc?.setText(
@@ -8785,18 +8816,22 @@ class MainActivity : AppCompatActivity() {
             else R.string.setting_animations_off
         )
 
-        cardAnimations?.background = getCardDrawable(isLightContext, 18f)
-        cardBackup?.background = getCardDrawable(isLightContext, 18f)
+        cardAnimations?.background = getSettingsGlassCardDrawable(isLightContext, 18f)
+        cardBackup?.background = getSettingsGlassCardDrawable(isLightContext, 18f)
         restyleAllCardDividers()
         injectedSectionTitles.forEach { it.setTextColor(sectionHeaderColor) }
 
         uiStyleRow?.let { row ->
-            row.findViewWithTag<ImageView>("ui_style_icon")?.imageTintList =
-                ColorStateList.valueOf(accentColor)
+            styleSettingsIconTile(
+                row.findViewWithTag<ImageView>("ui_style_icon"),
+                SettingsIconCategory.APPEARANCE,
+                isLightContext,
+                customActionColor
+            )
             row.findViewWithTag<TextView>("ui_style_title")?.setTextColor(titleTextColor)
             row.findViewWithTag<TextView>("ui_style_desc")?.setTextColor(subtitleTextColor)
         }
-        rowHideSectionsIcon?.imageTintList = ColorStateList.valueOf(accentColor)
+        styleSettingsIconTile(rowHideSectionsIcon, SettingsIconCategory.APPEARANCE, isLightContext, customActionColor)
         rowHideSectionsTitle?.setTextColor(titleTextColor)
         rowHideSectionsDesc?.setTextColor(subtitleTextColor)
         rowHideSectionsArrow?.imageTintList = ColorStateList.valueOf(subtitleTextColor)
@@ -9322,6 +9357,122 @@ class MainActivity : AppCompatActivity() {
             isNewYearThemeActive() -> Color.parseColor("#F4B942")
             else -> ContextCompat.getColor(this, R.color.accent)
         }
+    }
+
+    private fun getSettingsGlassCardDrawable(
+        isLight: Boolean,
+        cornerRadiusDp: Float = 18f,
+        variant: SettingsCardVariant = SettingsCardVariant.NORMAL
+    ): Drawable {
+        return SettingsGlassCardDrawable(
+            isNewYear = !isLight && isNewYearThemeActive(),
+            isLight = isLight,
+            variant = variant,
+            cornerRadiusDp = cornerRadiusDp,
+            density = resources.displayMetrics.density
+        )
+    }
+
+    private fun styleSettingsIconTile(
+        icon: ImageView?,
+        category: SettingsIconCategory,
+        isLight: Boolean,
+        customAction: Int
+    ) {
+        icon ?: return
+        val d = resources.displayMetrics.density
+        val sizePx = (42f * d).toInt()
+        val padPx = (11f * d).toInt()
+        val marginEndPx = (12f * d).toInt()
+        val lp = icon.layoutParams
+        if (lp != null) {
+            var changed = false
+            if (lp.width != sizePx) {
+                lp.width = sizePx
+                changed = true
+            }
+            if (lp.height != sizePx) {
+                lp.height = sizePx
+                changed = true
+            }
+            if (lp is ViewGroup.MarginLayoutParams && lp.marginEnd != marginEndPx) {
+                lp.marginEnd = marginEndPx
+                changed = true
+            }
+            if (changed) icon.requestLayout()
+        }
+        icon.setPadding(padPx, padPx, padPx, padPx)
+        icon.scaleType = ImageView.ScaleType.FIT_CENTER
+        icon.background = SettingsIconTileDrawable(category, isLight, d)
+        val tint = if (customAction != 0) customAction else if (isLight) category.lightIcon else category.darkIcon
+        icon.imageTintList = ColorStateList.valueOf(tint)
+    }
+
+    private fun styleSettingsActionPill(
+        view: TextView?,
+        isLight: Boolean,
+        isPrimary: Boolean = false
+    ) {
+        view ?: return
+        val d = resources.displayMetrics.density
+        val isNewYear = !isLight && isNewYearThemeActive()
+        if (isPrimary) {
+            val colors = if (isNewYear) {
+                intArrayOf(0xFFD99F3F.toInt(), 0xFFF2CA6B.toInt())
+            } else {
+                intArrayOf(0xFF0EA5E9.toInt(), 0xFF2563EB.toInt())
+            }
+            view.background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 999f * d
+            }
+            view.setTextColor(if (isNewYear) 0xFF1C160B.toInt() else Color.WHITE)
+        } else {
+            val fill = when {
+                isLight -> 0x1A0284C7
+                isNewYear -> 0x24F2CA6B
+                else -> 0x2438BDF8
+            }
+            val stroke = when {
+                isLight -> 0x590284C7
+                isNewYear -> 0x6BF2CA6B
+                else -> 0x5938BDF8
+            }
+            val textColor = when {
+                isLight -> 0xFF0369A1.toInt()
+                isNewYear -> 0xFFFDE6A6.toInt()
+                else -> 0xFF7DD3FC.toInt()
+            }
+            view.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 999f * d
+                setColor(fill)
+                setStroke((1f * d).toInt().coerceAtLeast(1), stroke)
+            }
+            view.setTextColor(textColor)
+        }
+    }
+
+    private fun applyAccountCardBackground(isLightContext: Boolean) {
+        val isVip = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance.hasActiveSubscription()
+        binding.cardAccount.root.background = getSettingsGlassCardDrawable(
+            isLight = isLightContext,
+            cornerRadiusDp = 18f,
+            variant = if (isVip) SettingsCardVariant.HIGHLIGHTED else SettingsCardVariant.NORMAL
+        )
+        val d = resources.displayMetrics.density
+        binding.cardAccount.btnAccountEye.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 9f * d
+            if (isLightContext) {
+                setColor(0x0F0F172A)
+                setStroke((1f * d).toInt().coerceAtLeast(1), 0x1A0F172A)
+            } else {
+                setColor(0x12FFFFFF)
+                setStroke((1f * d).toInt().coerceAtLeast(1), 0x1FFFFFFF)
+            }
+        }
+        styleSettingsActionPill(binding.cardAccount.btnAccountLogin, isLightContext, isPrimary = true)
     }
 
     private fun getCardDrawable(isLight: Boolean, cornerRadiusDp: Float): GradientDrawable {
@@ -10015,80 +10166,91 @@ class MainActivity : AppCompatActivity() {
         binding.tvTelegram.setTextColor(titleTextColor)
         binding.ivTelegramIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#2AABEE"))
 
-        styleInjectedRows(isLightContext, titleTextColor, subtitleTextColor, finalActionColor, sectionHeaderColor)
+        styleInjectedRows(isLightContext, titleTextColor, subtitleTextColor, customAction, sectionHeaderColor)
 
         binding.hintCard.background = getCardDrawable(isLightContext, 18f)
         binding.tvHint.setTextColor(subtitleTextColor)
         binding.ivHintIcon.imageTintList = ColorStateList.valueOf(themedAccentColor())
 
+        val isVipAccount = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance.hasActiveSubscription()
         binding.tvSettingsTitle.setTextColor(titleTextColor)
-        binding.cardAccount.root.background = getCardDrawable(isLightContext, 18f)
+        applyAccountCardBackground(isLightContext)
         binding.cardAccount.tvAccountPrompt.setTextColor(subtitleTextColor)
         binding.cardAccount.tvAccountLoggedOutTitle.setTextColor(titleTextColor)
-        binding.cardAccount.ivAccountLoggedOutIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
-        binding.cardAccount.ivAccountAvatar.imageTintList = ColorStateList.valueOf(finalActionColor)
-        binding.cardAccount.ivAccountEye.imageTintList = ColorStateList.valueOf(finalActionColor)
+        styleSettingsIconTile(
+            binding.cardAccount.ivAccountLoggedOutIcon,
+            SettingsIconCategory.ACCOUNT,
+            isLightContext,
+            customAction
+        )
+        styleSettingsIconTile(
+            binding.cardAccount.ivAccountAvatar,
+            if (isVipAccount) SettingsIconCategory.VIP else SettingsIconCategory.ACCOUNT,
+            isLightContext,
+            customAction
+        )
+        binding.cardAccount.ivAccountEye.imageTintList = ColorStateList.valueOf(subtitleTextColor)
         binding.cardAccount.tvAccountEmail.setTextColor(titleTextColor)
         binding.cardAccount.btnAccountLogout.let { logoutBtn ->
             val d = resources.displayMetrics.density
             val dangerColor = ContextCompat.getColor(this, R.color.danger)
-            val padH = (12f * d).toInt()
+            val padH = (10f * d).toInt()
             logoutBtn.setPadding(padH, 0, padH, 0)
             logoutBtn.setTextColor(dangerColor)
             logoutBtn.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 14f * d
+                cornerRadius = 9f * d
                 setColor(ColorUtils.setAlphaComponent(dangerColor, 26))
-                setStroke((1f * d).toInt(), ColorUtils.setAlphaComponent(dangerColor, 130))
+                setStroke((1f * d).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(dangerColor, 72))
             }
         }
         binding.tvSectionAccount.setTextColor(sectionHeaderColor)
         binding.tvSectionNotifications.setTextColor(sectionHeaderColor)
-        binding.cardNotification.background = getCardDrawable(isLightContext, 18f)
-        binding.ivStatusNotificationIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        binding.cardNotification.background = getSettingsGlassCardDrawable(isLightContext, 18f)
+        styleSettingsIconTile(binding.ivStatusNotificationIcon, SettingsIconCategory.NOTIF, isLightContext, customAction)
         binding.tvStatusNotificationTitle.setTextColor(titleTextColor)
         binding.tvStatusNotificationDesc.setTextColor(subtitleTextColor)
 
-        binding.ivQuickSettingsTileIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        styleSettingsIconTile(binding.ivQuickSettingsTileIcon, SettingsIconCategory.NOTIF, isLightContext, customAction)
         binding.tvQuickSettingsTileTitle.setTextColor(titleTextColor)
         binding.tvQuickSettingsTileDesc.setTextColor(subtitleTextColor)
 
         binding.tvSectionPrivacy.setTextColor(sectionHeaderColor)
 
-        binding.cardKillSwitch.background = getCardDrawable(isLightContext, 18f)
-        binding.ivKillSwitchIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        binding.cardKillSwitch.background = getSettingsGlassCardDrawable(isLightContext, 18f)
+        styleSettingsIconTile(binding.ivKillSwitchIcon, SettingsIconCategory.PRIVACY, isLightContext, customAction)
         binding.tvKillSwitchTitle.setTextColor(titleTextColor)
         binding.tvKillSwitchDesc.setTextColor(subtitleTextColor)
         binding.tvSystemVpnDesc.setTextColor(subtitleTextColor)
 
-        binding.ivAutoStartIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        styleSettingsIconTile(binding.ivAutoStartIcon, SettingsIconCategory.PRIVACY, isLightContext, customAction)
         binding.tvAutoStartTitle.setTextColor(titleTextColor)
         binding.tvAutoStartDesc.setTextColor(subtitleTextColor)
 
-        binding.ivTelemetryIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        styleSettingsIconTile(binding.ivTelemetryIcon, SettingsIconCategory.PRIVACY, isLightContext, customAction)
         binding.tvTelemetryTitle.setTextColor(titleTextColor)
         binding.tvTelemetryDesc.setTextColor(subtitleTextColor)
 
         binding.tvSectionAppearance.setTextColor(sectionHeaderColor)
-        binding.cardAppearance.background = getCardDrawable(isLightContext, 18f)
-        binding.ivAppearanceIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        binding.cardAppearance.background = getSettingsGlassCardDrawable(isLightContext, 18f)
+        styleSettingsIconTile(binding.ivAppearanceIcon, SettingsIconCategory.APPEARANCE, isLightContext, customAction)
         binding.tvAppearanceSettingTitle.setTextColor(titleTextColor)
         binding.tvAppearanceSettingDesc.setTextColor(subtitleTextColor)
 
         binding.tvSectionPerAppProxy.setTextColor(sectionHeaderColor)
 
-        binding.cardDirectRu.background = getCardDrawable(isLightContext, 18f)
-        binding.ivDirectRuIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        binding.cardDirectRu.background = getSettingsGlassCardDrawable(isLightContext, 18f)
+        styleSettingsIconTile(binding.ivDirectRuIcon, SettingsIconCategory.SPLIT, isLightContext, customAction)
         binding.tvDirectRuTitle.setTextColor(titleTextColor)
         binding.tvDirectRuDesc.setTextColor(subtitleTextColor)
         binding.tvGeoStatus.setTextColor(subtitleTextColor)
         binding.ivUpdateGeo.imageTintList = ColorStateList.valueOf(subtitleTextColor)
 
-        binding.ivPerAppIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        styleSettingsIconTile(binding.ivPerAppIcon, SettingsIconCategory.SPLIT, isLightContext, customAction)
         binding.tvPerAppSettingTitle.setTextColor(titleTextColor)
         binding.tvPerAppSettingDesc.setTextColor(subtitleTextColor)
 
-        binding.ivCustomWebsitesIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        styleSettingsIconTile(binding.ivCustomWebsitesIcon, SettingsIconCategory.SPLIT, isLightContext, customAction)
         binding.tvCustomWebsitesTitle.setTextColor(titleTextColor)
         binding.tvCustomWebsitesDesc.setTextColor(subtitleTextColor)
 
@@ -10096,8 +10258,8 @@ class MainActivity : AppCompatActivity() {
 
         val autoPingDensity = resources.displayMetrics.density
 
-        binding.cardSpeed.background = getCardDrawable(isLightContext, 18f)
-        binding.ivSpeedIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        binding.cardSpeed.background = getSettingsGlassCardDrawable(isLightContext, 18f)
+        styleSettingsIconTile(binding.ivSpeedIcon, SettingsIconCategory.DIAG, isLightContext, customAction)
         binding.tvSpeedTitle.setTextColor(titleTextColor)
         binding.tvSpeedDesc.setTextColor(subtitleTextColor)
         binding.ivChevronSpeed.imageTintList = ColorStateList.valueOf(subtitleTextColor)
@@ -10106,7 +10268,7 @@ class MainActivity : AppCompatActivity() {
         val speedAccent = baseConnectColor
         val speedBadgeBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 8f * autoPingDensity
+            cornerRadius = 14f * autoPingDensity
             setColor(ColorUtils.setAlphaComponent(speedAccent, 35))
             setStroke((1f * autoPingDensity).toInt(), ColorUtils.setAlphaComponent(speedAccent, 120))
         }
@@ -10115,7 +10277,7 @@ class MainActivity : AppCompatActivity() {
         binding.sbSpeed.thumbTintList = ColorStateList.valueOf(speedAccent)
         binding.sbSpeed.progressTintList = ColorStateList.valueOf(speedAccent)
 
-        binding.ivAutoPingIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        styleSettingsIconTile(binding.ivAutoPingIcon, SettingsIconCategory.DIAG, isLightContext, customAction)
         binding.tvAutoPingTitle.setTextColor(titleTextColor)
         binding.tvAutoPingDesc.setTextColor(subtitleTextColor)
         binding.ivChevronAutoPing.imageTintList = ColorStateList.valueOf(subtitleTextColor)
@@ -10124,7 +10286,7 @@ class MainActivity : AppCompatActivity() {
         val autoPingAccent = baseConnectColor
         val autoPingBadgeBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 8f * autoPingDensity
+            cornerRadius = 14f * autoPingDensity
             setColor(ColorUtils.setAlphaComponent(autoPingAccent, 35))
             setStroke((1f * autoPingDensity).toInt(), ColorUtils.setAlphaComponent(autoPingAccent, 120))
         }
@@ -10133,19 +10295,26 @@ class MainActivity : AppCompatActivity() {
         binding.sbAutoPing.thumbTintList = ColorStateList.valueOf(autoPingAccent)
         binding.sbAutoPing.progressTintList = ColorStateList.valueOf(autoPingAccent)
 
-        binding.ivLogsIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        styleSettingsIconTile(binding.ivLogsIcon, SettingsIconCategory.DIAG, isLightContext, customAction)
         binding.tvLogsSettingTitle.setTextColor(titleTextColor)
         binding.tvLogsSettingDesc.setTextColor(subtitleTextColor)
 
         binding.tvSectionUpdates.setTextColor(sectionHeaderColor)
-        binding.cardCheckUpdates.background = getCardDrawable(isLightContext, 18f)
-        binding.ivUpdateIcon.imageTintList = ColorStateList.valueOf(finalActionColor)
+        binding.cardCheckUpdates.background = getSettingsGlassCardDrawable(isLightContext, 18f)
+        styleSettingsIconTile(binding.ivUpdateIcon, SettingsIconCategory.UPDATE, isLightContext, customAction)
         binding.tvUpdateSettingTitle.setTextColor(titleTextColor)
         binding.tvUpdateSettingDesc.setTextColor(subtitleTextColor)
 
-        binding.btnCheckUpdatesNow.background = getCardDrawable(isLightContext, 18f)
-        binding.ivCheckUpdatesSpinner.imageTintList = ColorStateList.valueOf(finalActionColor)
-        binding.tvCheckUpdatesActionText.setTextColor(finalActionColor)
+        val ctaTextColor = when {
+            customAction != 0 -> customAction
+            isLightContext -> Color.parseColor("#0F172A")
+            isNewYear -> Color.parseColor("#FFF2CC")
+            else -> Color.parseColor("#E0F2FE")
+        }
+        binding.btnCheckUpdatesNow.background =
+            getSettingsGlassCardDrawable(isLightContext, 16f, SettingsCardVariant.CTA)
+        binding.ivCheckUpdatesSpinner.imageTintList = ColorStateList.valueOf(ctaTextColor)
+        binding.tvCheckUpdatesActionText.setTextColor(ctaTextColor)
 
         val legalTextColor = if (customText != 0) {
             ColorUtils.setAlphaComponent(customText, 230)
@@ -10165,32 +10334,34 @@ class MainActivity : AppCompatActivity() {
         binding.tvAppearanceTitle.setTextColor(titleTextColor)
         binding.tvSectionThemes.setTextColor(sectionHeaderColor)
         binding.tvSectionBg.setTextColor(sectionHeaderColor)
-        binding.cardBgSection.background = getCardDrawable(isLightContext, 18f)
-        binding.btnPickBgPhoto.background = getButtonChipDrawable(isLightContext, 14f)
-        binding.tvPickPhoto.setTextColor(titleTextColor)
-        binding.ivPickPhotoIcon.imageTintList = ColorStateList.valueOf(titleTextColor)
+        binding.cardBgSection.background = getSettingsGlassCardDrawable(isLightContext, 18f)
+        binding.btnPickBgPhoto.background =
+            getSettingsGlassCardDrawable(isLightContext, 16f, SettingsCardVariant.CTA)
+        binding.tvPickPhoto.setTextColor(ctaTextColor)
+        binding.ivPickPhotoIcon.imageTintList = ColorStateList.valueOf(ctaTextColor)
 
         binding.btnRemoveBgPhoto.background = getButtonChipDrawable(isLightContext, 14f)
         binding.ivRemovePhotoIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#EF4444"))
 
         binding.tvSectionConnectBtnStyle.setTextColor(sectionHeaderColor)
-        binding.cardConnectBtnStyle.background = getCardDrawable(isLightContext, 18f)
+        binding.cardConnectBtnStyle.background = getSettingsGlassCardDrawable(isLightContext, 18f)
         binding.tvStyleDescription.setTextColor(subtitleTextColor)
         binding.tvConnectBtnColorsNote.setTextColor(subtitleTextColor)
 
         binding.tvSectionConnectBtn.setTextColor(sectionHeaderColor)
-        binding.cardConnectBtnSection.background = getCardDrawable(isLightContext, 18f)
+        binding.cardConnectBtnSection.background = getSettingsGlassCardDrawable(isLightContext, 18f)
 
         binding.tvSectionActionBtns.setTextColor(sectionHeaderColor)
-        binding.cardActionBtnsSection.background = getCardDrawable(isLightContext, 18f)
+        binding.cardActionBtnsSection.background = getSettingsGlassCardDrawable(isLightContext, 18f)
 
         binding.tvSectionTextColor.setTextColor(sectionHeaderColor)
-        binding.cardTextColorSection.background = getCardDrawable(isLightContext, 18f)
+        binding.cardTextColorSection.background = getSettingsGlassCardDrawable(isLightContext, 18f)
 
         binding.tvSectionSwitches.setTextColor(sectionHeaderColor)
-        binding.cardSwitchSection.background = getCardDrawable(isLightContext, 18f)
+        binding.cardSwitchSection.background = getSettingsGlassCardDrawable(isLightContext, 18f)
 
-        binding.btnResetAppearance.background = getButtonChipDrawable(isLightContext, 14f)
+        binding.btnResetAppearance.background =
+            getSettingsGlassCardDrawable(isLightContext, 16f, SettingsCardVariant.DANGER_CTA)
 
         binding.tvLogsTitle.setTextColor(titleTextColor)
         binding.tvSectionLogLevel.setTextColor(sectionHeaderColor)
@@ -10243,7 +10414,7 @@ class MainActivity : AppCompatActivity() {
         if (customSwitch != 0) {
             autoVpnBinding.switchAutoVpnEnabled.setActiveColor(customSwitch)
         } else {
-            autoVpnBinding.switchAutoVpnEnabled.resetColors()
+            autoVpnBinding.switchAutoVpnEnabled.resetColors(isNewYear)
         }
         autoVpnBinding.bannerAutoVpnPermission.background = getCardDrawable(isLightContext, 14f)
         updatePerAppModeTabs()
@@ -10296,24 +10467,29 @@ class MainActivity : AppCompatActivity() {
             binding.switchDirectRu.setActiveColor(customSwitch)
             binding.switchTelemetry.setActiveColor(customSwitch)
         } else {
-            binding.switchStatusNotification.resetColors()
-            binding.switchQuickSettingsTile.resetColors()
-            binding.switchKillSwitch.resetColors()
-            binding.switchAutoStart.resetColors()
-            binding.switchDirectRu.resetColors()
-            binding.switchTelemetry.resetColors()
+            binding.switchStatusNotification.resetColors(isNewYear)
+            binding.switchQuickSettingsTile.resetColors(isNewYear)
+            binding.switchKillSwitch.resetColors(isNewYear)
+            binding.switchAutoStart.resetColors(isNewYear)
+            binding.switchDirectRu.resetColors(isNewYear)
+            binding.switchTelemetry.resetColors(isNewYear)
         }
 
         binding.btnBackFromCustomWebsites.background = getButtonChipDrawable(isLightContext, 12f)
         (binding.btnAddWebsite.getChildAt(0) as? TextView)?.setTextColor(titleTextColor)
         binding.cardAccount.tvAccountCacheAge.setTextColor(subtitleTextColor)
-        binding.cardAccount.ivExportKeysIcon.imageTintList = ColorStateList.valueOf(titleTextColor)
+        styleSettingsIconTile(
+            binding.cardAccount.ivExportKeysIcon,
+            SettingsIconCategory.QR,
+            isLightContext,
+            customAction
+        )
         binding.cardAccount.tvExportKeysTitle.setTextColor(titleTextColor)
         binding.cardAccount.tvExportKeysDesc.setTextColor(subtitleTextColor)
         binding.cardAccount.ivExportKeysChevron.imageTintList = ColorStateList.valueOf(subtitleTextColor)
 
         updateServerPlanSelectorUI()
-        styleRuntimeCards(isLightContext, titleTextColor, subtitleTextColor, finalActionColor, baseConnectColor)
+        styleRuntimeCards(isLightContext, titleTextColor, subtitleTextColor, customAction)
 
         updateThemeChipsState()
         updateLogLevelChipsState()
@@ -10343,41 +10519,54 @@ class MainActivity : AppCompatActivity() {
         isLightContext: Boolean,
         titleTextColor: Int,
         subtitleTextColor: Int,
-        finalActionColor: Int,
-        accentColor: Int
+        customActionColor: Int
     ) {
-        val density = resources.displayMetrics.density
-        val actionPillBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 8f * density
-            setColor(ColorUtils.setAlphaComponent(accentColor, 35))
-            setStroke((1f * density).toInt(), ColorUtils.setAlphaComponent(accentColor, 120))
-        }
         privateDnsCard?.let { card ->
-            card.background = getCardDrawable(isLightContext, 18f)
-            card.findViewById<ImageView>(R.id.ivPrivateDnsIcon)?.imageTintList =
-                ColorStateList.valueOf(finalActionColor)
+            card.background = getSettingsGlassCardDrawable(isLightContext, 18f)
+            styleSettingsIconTile(
+                card.findViewById(R.id.ivPrivateDnsIcon),
+                SettingsIconCategory.SPLIT,
+                isLightContext,
+                customActionColor
+            )
             card.findViewById<TextView>(R.id.tvPrivateDnsTitle)?.setTextColor(titleTextColor)
             card.findViewById<TextView>(R.id.tvPrivateDnsState)?.setTextColor(subtitleTextColor)
-            card.findViewById<TextView>(R.id.tvPrivateDnsAction)?.let {
-                it.background = actionPillBg
-                it.setTextColor(accentColor)
-            }
-            card.findViewById<ImageView>(R.id.ivTunnelDnsIcon)?.imageTintList =
-                ColorStateList.valueOf(finalActionColor)
+            styleSettingsActionPill(card.findViewById(R.id.tvPrivateDnsAction), isLightContext, isPrimary = false)
+            styleSettingsIconTile(
+                card.findViewById(R.id.ivTunnelDnsIcon),
+                SettingsIconCategory.SPLIT,
+                isLightContext,
+                customActionColor
+            )
             card.findViewById<TextView>(R.id.tvTunnelDnsTitle)?.setTextColor(titleTextColor)
             card.findViewById<TextView>(R.id.tvTunnelDnsState)?.setTextColor(subtitleTextColor)
         }
         nodeStatusCard?.let { card ->
-            card.background = getCardDrawable(isLightContext, 18f)
-            card.findViewById<ImageView>(R.id.ivNodeStatusIcon)?.imageTintList =
-                ColorStateList.valueOf(finalActionColor)
-            card.findViewById<ImageView>(R.id.ivFreeNodesIcon)?.imageTintList =
-                ColorStateList.valueOf(finalActionColor)
-            card.findViewById<ImageView>(R.id.ivNodeHistoryIcon)?.imageTintList =
-                ColorStateList.valueOf(finalActionColor)
-            card.findViewById<ImageView>(R.id.ivSessionHistoryIcon)?.imageTintList =
-                ColorStateList.valueOf(finalActionColor)
+            card.background = getSettingsGlassCardDrawable(isLightContext, 18f)
+            styleSettingsIconTile(
+                card.findViewById(R.id.ivNodeStatusIcon),
+                SettingsIconCategory.DIAG_OK,
+                isLightContext,
+                customActionColor
+            )
+            styleSettingsIconTile(
+                card.findViewById(R.id.ivFreeNodesIcon),
+                SettingsIconCategory.DIAG_OK,
+                isLightContext,
+                customActionColor
+            )
+            styleSettingsIconTile(
+                card.findViewById(R.id.ivNodeHistoryIcon),
+                SettingsIconCategory.DIAG,
+                isLightContext,
+                customActionColor
+            )
+            styleSettingsIconTile(
+                card.findViewById(R.id.ivSessionHistoryIcon),
+                SettingsIconCategory.DIAG,
+                isLightContext,
+                customActionColor
+            )
             card.findViewById<TextView>(R.id.tvNodeStatusTitle)?.setTextColor(titleTextColor)
             card.findViewById<TextView>(R.id.tvNodeStatusState)?.setTextColor(subtitleTextColor)
             card.findViewById<TextView>(R.id.tvFreeNodesTitle)?.setTextColor(titleTextColor)
@@ -10386,14 +10575,8 @@ class MainActivity : AppCompatActivity() {
             card.findViewById<TextView>(R.id.tvNodeHistory)?.setTextColor(subtitleTextColor)
             card.findViewById<TextView>(R.id.tvSessionHistoryTitle)?.setTextColor(titleTextColor)
             card.findViewById<TextView>(R.id.tvSessionHistoryDesc)?.setTextColor(subtitleTextColor)
-            card.findViewById<TextView>(R.id.tvNodeStatusAction)?.let {
-                it.background = actionPillBg
-                it.setTextColor(accentColor)
-            }
-            card.findViewById<TextView>(R.id.tvFreeNodesAction)?.let {
-                it.background = actionPillBg
-                it.setTextColor(accentColor)
-            }
+            styleSettingsActionPill(card.findViewById(R.id.tvNodeStatusAction), isLightContext, isPrimary = false)
+            styleSettingsActionPill(card.findViewById(R.id.tvFreeNodesAction), isLightContext, isPrimary = false)
         }
     }
 
