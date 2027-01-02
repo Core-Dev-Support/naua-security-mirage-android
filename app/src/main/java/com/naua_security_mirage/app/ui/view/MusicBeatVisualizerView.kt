@@ -19,20 +19,18 @@ import android.view.View
 import androidx.annotation.RequiresApi
 import androidx.core.graphics.ColorUtils
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Trap Nation-style 6-layer stacked circular audio visualizer (`DArzZ3RvejU` look).
+ * Calm, translucent 3-layer silk/aurora circular wave visualizer matching the active theme.
  *
- * - 6 filled smooth mirrored spectrum wave layers behind the Connect button with
- *   independent attack/decay inertia so vivid colored layers trail behind a crisp
- *   pure-white foreground wave (violet -> electric blue -> cyan -> pink/emerald ->
- *   gold/mint -> white).
- * - 28 pre-allocated flying radial star/ember particles accelerating on bass & kick.
- * - Optional [onBeatScale] callback driving subtle center orb bass bounce.
- * - Reads ONLY FFT bins from Android `Visualizer(0)` (`SCALING_MODE_NORMALIZED`,
- *   `captureSize = 512`). Never records audio; sleeps completely when silent/paused.
+ * - Connected (any theme): deep teal -> luminous emerald -> soft mint.
+ * - New Year (disconnected): warm amber -> champagne gold -> soft ivory-gold.
+ * - Dark (disconnected): indigo-blue -> soft sky cyan -> pale ice cyan.
+ * - Keeps normalized FFT beat detection, silence gate, instant AudioPlaybackCallback
+ *   start/stop, subtle orb bass breathing, and zero per-frame allocations.
  */
 class MusicBeatVisualizerView @JvmOverloads constructor(
     context: Context,
@@ -49,15 +47,19 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
     private val layerPaths = Array(LAYER_COUNT) { Path() }
     private val layerX = FloatArray(bandCount)
     private val layerY = FloatArray(bandCount)
-    private val cosTable = FloatArray(bandCount) { MusicBeatMath.unitCircleCos(it, bandCount) }
-    private val sinTable = FloatArray(bandCount) { MusicBeatMath.unitCircleSin(it, bandCount) }
+    private val baseAngles = DoubleArray(bandCount) { it * (Math.PI * 2.0 / bandCount) - Math.PI / 2.0 }
 
-    // Layer physics: outermost (0) trails longest & tallest; frontmost (5) snaps crisp white.
-    private val layerAmpScales = floatArrayOf(1.00f, 0.88f, 0.77f, 0.66f, 0.55f, 0.45f)
-    private val layerAttacks = floatArrayOf(0.42f, 0.48f, 0.52f, 0.56f, 0.62f, 0.72f)
-    private val layerDecays = floatArrayOf(0.13f, 0.15f, 0.17f, 0.19f, 0.22f, 0.26f)
+    // 3 calm silk layers: outermost (0) trails longest; inner (2) traces crisp crests.
+    private val layerAmpScales = floatArrayOf(1.00f, 0.80f, 0.62f)
+    private val layerAttacks = floatArrayOf(0.36f, 0.46f, 0.58f)
+    private val layerDecays = floatArrayOf(0.11f, 0.16f, 0.22f)
+    private val layerFillAlphas = intArrayOf(28, 44, 30)
+    private val layerGlowAlphas = intArrayOf(42, 64, 80)
+    private val layerGlowWidthsDp = floatArrayOf(4.5f, 3.6f, 3.0f)
+    private val layerCoreAlphas = intArrayOf(95, 145, 215)
+    private val layerCoreWidthsDp = floatArrayOf(1.2f, 1.5f, 1.8f)
 
-    // Pre-allocated radial particle pool (zero allocations per frame)
+    // Pre-allocated subtle floating dust/star particle pool (zero allocations per frame)
     private val pAngle = FloatArray(PARTICLE_COUNT)
     private val pProgress = FloatArray(PARTICLE_COUNT)
     private val pSpeed = FloatArray(PARTICLE_COUNT)
@@ -77,7 +79,11 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
     private val layerFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
-    private val layerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val layerGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val layerCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
     }
@@ -115,9 +121,9 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
     private fun respawnParticle(index: Int, randomProgress: Boolean = false) {
         pAngle[index] = particleRng.nextFloat() * (Math.PI.toFloat() * 2f)
         pProgress[index] = if (randomProgress) particleRng.nextFloat() else 0f
-        pSpeed[index] = 0.24f + particleRng.nextFloat() * 0.42f
-        pSize[index] = (1.1f + particleRng.nextFloat() * 1.9f) * density
-        pColorIdx[index] = particleRng.nextInt(4)
+        pSpeed[index] = 0.18f + particleRng.nextFloat() * 0.28f
+        pSize[index] = (0.9f + particleRng.nextFloat() * 0.9f) * density
+        pColorIdx[index] = particleRng.nextInt(3)
     }
 
     private val pollRunnable = object : Runnable {
@@ -145,7 +151,7 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
                 val (fbBands, fbBass) = MusicBeatMath.organicFallbackBands(t, bandCount)
                 System.arraycopy(fbBands, 0, targetBands, 0, bandCount)
                 targetBass = fbBass
-                targetKick = (fbBass - smoothBass).coerceAtLeast(0f) * 1.7f
+                targetKick = (fbBass - smoothBass).coerceAtLeast(0f) * 1.5f
                 lastAudioEnergyMs = nowMs
             } else if (!usingFallbackBeat && visualizer != null) {
                 if (nowMs - lastAudioEnergyMs > SILENCE_HOLD_MS) {
@@ -155,7 +161,7 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
                 }
             }
 
-            // Independent per-layer smoothing (back layers trail behind front crisp white wave)
+            // Independent per-layer smoothing for gliding silk ribbon feel
             for (l in 0 until LAYER_COUNT) {
                 MusicBeatMath.smoothAsymmetric(
                     layerBands[l],
@@ -164,8 +170,8 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
                     decay = layerDecays[l]
                 )
             }
-            smoothBass += (targetBass - smoothBass) * if (targetBass > smoothBass) 0.58f else 0.16f
-            smoothKick += (targetKick - smoothKick) * if (targetKick > smoothKick) 0.68f else 0.15f
+            smoothBass += (targetBass - smoothBass) * if (targetBass > smoothBass) 0.50f else 0.15f
+            smoothKick += (targetKick - smoothKick) * if (targetKick > smoothKick) 0.58f else 0.14f
 
             val activeMedia = musicActive && (usingFallbackBeat || (nowMs - lastAudioEnergyMs) <= SILENCE_HOLD_MS)
             val hasEnergy = activeMedia ||
@@ -175,8 +181,8 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
                 anyAbove(layerBands[LAYER_COUNT - 1], 0.008f)
 
             if (hasEnergy) {
-                // Advance radial star/ember particles faster on bass & kick hits
-                val speedBoost = 1f + smoothBass * 3.4f + smoothKick * 2.8f
+                // Gentle radial star/dust drift accelerated softly by bass
+                val speedBoost = 1f + smoothBass * 2.2f + smoothKick * 1.6f
                 for (i in 0 until PARTICLE_COUNT) {
                     pProgress[i] += pSpeed[i] * speedBoost * dtSec
                     if (pProgress[i] >= 1f) {
@@ -187,7 +193,7 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
                         }
                     }
                 }
-                val beatScale = 1.0f + (smoothBass * 0.052f + smoothKick * 0.032f).coerceAtMost(0.085f)
+                val beatScale = 1.0f + (smoothBass * 0.030f + smoothKick * 0.018f).coerceAtMost(0.048f)
                 emitBeatScale(beatScale)
 
                 if (visibility != VISIBLE) visibility = VISIBLE
@@ -369,7 +375,7 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
                             waveform: ByteArray?,
                             samplingRate: Int
                         ) {
-                            // Unused: Trap Nation visualizer uses normalized FFT bins only.
+                            // Unused: wave uses normalized FFT bins only.
                         }
 
                         override fun onFftDataCapture(
@@ -420,25 +426,24 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
     }
 
     /**
-     * Returns Trap Nation 6-layer color stack from outermost (0) to frontmost white (5).
+     * Calm 3-color palette matching the active theme & VPN connection state.
+     * Index 0 = outer whisper, 1 = mid silk, 2 = inner luminous crest.
      */
-    private fun layerColors(): IntArray = if (isConnected) {
-        intArrayOf(
-            0xFF7C3AED.toInt(), // Violet
-            0xFF3B82F6.toInt(), // Electric Blue
-            0xFF06B6D4.toInt(), // Bright Cyan
-            0xFF10B981.toInt(), // Emerald (connected state)
-            0xFF34D399.toInt(), // Mint
-            0xFFFFFFFF.toInt()  // Crisp Pure White foreground crest
+    private fun themePalette(): IntArray = when {
+        isConnected -> intArrayOf(
+            0xFF0D9488.toInt(), // Deep Teal
+            0xFF34D399.toInt(), // Luminous Emerald
+            0xFFA7F3D0.toInt()  // Soft Mint
         )
-    } else {
-        intArrayOf(
-            0xFF7C3AED.toInt(), // Vivid Violet
-            0xFF3B82F6.toInt(), // Electric Blue
-            0xFF06B6D4.toInt(), // Bright Cyan
-            0xFFEC4899.toInt(), // Hot Pink / Magenta
-            0xFFF59E0B.toInt(), // Warm Gold / Amber
-            0xFFFFFFFF.toInt()  // Crisp Pure White foreground crest
+        isNewYear -> intArrayOf(
+            0xFFB47B2B.toInt(), // Warm Deep Amber
+            0xFFF2CA6B.toInt(), // Champagne Gold
+            0xFFFFF3D1.toInt()  // Soft Warm Ivory-Gold
+        )
+        else -> intArrayOf(
+            0xFF3B82F6.toInt(), // Deep Indigo-Blue
+            0xFF38BDF8.toInt(), // Soft Sky Cyan
+            0xFFBAE6FD.toInt()  // Pale Ice Cyan
         )
     }
 
@@ -472,87 +477,92 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
         val cy = h * 0.5f
         val maxR = minOf(w, h) * 0.5f
         val baseR = innerRadiusOffsetPx.coerceIn(maxR * 0.56f, maxR * 0.74f)
-        val maxAmp = (maxR - baseR - 2.5f * density).coerceAtLeast(10f * density)
+        val maxAmp = (maxR - baseR - 3f * density).coerceAtLeast(10f * density)
 
-        val colors = layerColors()
-        val haloColor = if (isConnected) colors[3] else if (isNewYear) colors[4] else colors[0]
+        val colors = themePalette()
+        val tSec = (SystemClock.uptimeMillis() - startTimeMs) * 0.001f
 
-        // 1. Wide bass-reactive neon ambient bloom behind all layers
-        val auraAlpha = ((0.18f + smoothBass * 0.28f + smoothKick * 0.14f) * 255).toInt().coerceIn(0, 145)
-        val auraMidAlpha = ((0.08f + smoothBass * 0.14f) * 255).toInt().coerceIn(0, 90)
+        // 1. Soft theme-matched ambient aura behind the orb
+        val auraAlpha = ((0.10f + smoothBass * 0.16f + smoothKick * 0.08f) * 255).toInt().coerceIn(0, 88)
+        val auraMidAlpha = ((0.04f + smoothBass * 0.09f) * 255).toInt().coerceIn(0, 48)
         auraPaint.shader = RadialGradient(
             cx,
             cy,
             maxR,
             intArrayOf(
-                ColorUtils.setAlphaComponent(haloColor, auraAlpha),
-                ColorUtils.setAlphaComponent(colors[2], auraMidAlpha),
+                ColorUtils.setAlphaComponent(colors[1], auraAlpha),
+                ColorUtils.setAlphaComponent(colors[0], auraMidAlpha),
                 Color.TRANSPARENT
             ),
-            floatArrayOf(0.45f, 0.78f, 1f),
+            floatArrayOf(0.46f, 0.78f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, maxR, auraPaint)
 
-        // 2. Bass-reactive flying radial star/ember particles behind wave crests
-        val particleVisibility = (0.35f + smoothBass * 0.65f).coerceIn(0f, 1f)
+        // 2. Subtle floating theme-tinted star/dust particles
+        val particleVisibility = (0.28f + smoothBass * 0.55f).coerceIn(0f, 0.85f)
         for (i in 0 until PARTICLE_COUNT) {
             val prog = pProgress[i]
             if (prog >= 1f) continue
-            val r = baseR + prog * (maxR - baseR - 2f * density)
+            val r = baseR + prog * (maxR - baseR - 3f * density)
             val px = cx + cos(pAngle[i]) * r
             val py = cy + sin(pAngle[i]) * r
-            val fade = (sin(prog * Math.PI.toFloat())).coerceIn(0f, 1f) * particleVisibility
-            val pCol = when (pColorIdx[i]) {
-                0 -> Color.WHITE
-                1 -> colors[2] // Cyan
-                2 -> colors[3] // Pink / Emerald
-                else -> colors[4] // Gold / Mint
-            }
-            particleGlowPaint.color = ColorUtils.setAlphaComponent(pCol, (fade * 72f).toInt().coerceIn(0, 255))
-            canvas.drawCircle(px, py, pSize[i] * 2.2f, particleGlowPaint)
+            val fade = sin(prog * Math.PI.toFloat()).coerceIn(0f, 1f) * particleVisibility
+            val pCol = colors[pColorIdx[i]]
 
-            particlePaint.color = ColorUtils.setAlphaComponent(pCol, (fade * 215f).toInt().coerceIn(0, 255))
+            particleGlowPaint.color = ColorUtils.setAlphaComponent(pCol, (fade * 48f).toInt().coerceIn(0, 80))
+            canvas.drawCircle(px, py, pSize[i] * 2.1f, particleGlowPaint)
+
+            particlePaint.color = ColorUtils.setAlphaComponent(pCol, (fade * 150f).toInt().coerceIn(0, 150))
             canvas.drawCircle(px, py, pSize[i], particlePaint)
         }
 
-        // 3. Trap Nation 6-layer stacked filled smooth waves (back-to-front)
-        val kickLift = (smoothBass * 0.14f + smoothKick * 0.10f) * maxAmp
-        val clampR = maxR - 2f * density
+        // 3. Calm translucent 3-layer silk waves gliding gently past each other
+        val phase0 = sin(tSec * 0.55f) * 0.16
+        val phase2 = -sin(tSec * 0.48f) * 0.14
+        val kickLift = (smoothBass * 0.06f + smoothKick * 0.04f) * maxAmp
+        val clampR = maxR - 3f * density
+
         for (l in 0 until LAYER_COUNT) {
             val bands = layerBands[l]
             val scale = layerAmpScales[l]
+            val phaseOffset = when (l) {
+                0 -> phase0
+                2 -> phase2
+                else -> 0.0
+            }
             for (i in 0 until bandCount) {
-                val r = (baseR + 1.5f * density + bands[i] * maxAmp * scale + kickLift * scale)
+                val shaped = bands[i].pow(1.30f)
+                val r = (baseR + 1.5f * density + shaped * maxAmp * scale + kickLift * scale)
                     .coerceAtMost(clampR)
-                layerX[i] = cx + cosTable[i] * r
-                layerY[i] = cy + sinTable[i] * r
+                val angle = baseAngles[i] + phaseOffset
+                layerX[i] = cx + cos(angle).toFloat() * r
+                layerY[i] = cy + sin(angle).toFloat() * r
             }
             val path = layerPaths[l]
             buildSmoothClosedWavePath(layerX, layerY, path)
 
-            val fillAlpha = when (l) {
-                0 -> 205
-                1 -> 215
-                2 -> 225
-                3 -> 235
-                4 -> 240
-                else -> 252 // Crisp pure-white front wave
-            }
-            layerFillPaint.color = ColorUtils.setAlphaComponent(colors[l], fillAlpha)
+            val layerColor = colors[l]
+
+            // Translucent fill wash
+            layerFillPaint.color = ColorUtils.setAlphaComponent(layerColor, layerFillAlphas[l])
             canvas.drawPath(path, layerFillPaint)
 
-            if (l == 0) {
-                // Soft outer neon rim around outermost violet wave
-                layerRimPaint.color = ColorUtils.setAlphaComponent(colors[0], ((0.28f + smoothBass * 0.30f) * 255).toInt().coerceIn(0, 165))
-                layerRimPaint.strokeWidth = 3.5f * density
-                canvas.drawPath(path, layerRimPaint)
-            } else if (l == LAYER_COUNT - 1) {
-                // Crisp glowing edge on frontmost white wave
-                layerRimPaint.color = ColorUtils.setAlphaComponent(Color.WHITE, 235)
-                layerRimPaint.strokeWidth = 1.4f * density
-                canvas.drawPath(path, layerRimPaint)
-            }
+            // Soft wide glow stroke
+            layerGlowPaint.color = ColorUtils.setAlphaComponent(
+                layerColor,
+                (layerGlowAlphas[l] + smoothBass * 28f).toInt().coerceIn(0, 125)
+            )
+            layerGlowPaint.strokeWidth = layerGlowWidthsDp[l] * density
+            canvas.drawPath(path, layerGlowPaint)
+
+            // Delicate crisp contour stroke
+            layerCorePaint.color = ColorUtils.setAlphaComponent(
+                layerColor,
+                (layerCoreAlphas[l] + smoothBass * 22f).toInt().coerceIn(0, 240)
+            )
+            layerCorePaint.strokeWidth = layerCoreWidthsDp[l] * density
+            canvas.drawPath(path, layerCorePaint)
         }
     }
 
@@ -567,8 +577,8 @@ class MusicBeatVisualizerView @JvmOverloads constructor(
     }
 
     companion object {
-        private const val LAYER_COUNT = 6
-        private const val PARTICLE_COUNT = 28
+        private const val LAYER_COUNT = 3
+        private const val PARTICLE_COUNT = 18
         private const val POLL_INTERVAL_MS = 350L
         private const val FRAME_INTERVAL_MS = 16L
         private const val SILENCE_HOLD_MS = 450L
