@@ -1057,7 +1057,7 @@ class MainActivity : AppCompatActivity() {
                             } ?: return@async
                             val srv = com.naua_security_mirage.app.data.model.VlessServer.fromUri(targetLink, node.label())
                                 ?: return@async
-                            val p = runCatching { pingRepository.measurePing(srv, timeoutMs = 1200) }.getOrDefault(-1)
+                            val p = runCatching { pingRepository.measurePing(srv, timeoutMs = 1200) }.getOrDefault(-1L).toInt()
                             if (p in 1..9998) {
                                 withContext(Dispatchers.Main) {
                                     nodePingsMs[node.id] = p
@@ -3027,7 +3027,7 @@ class MainActivity : AppCompatActivity() {
                     binding.containerSpeedLive.tvTelemetryTimer.text = timeStr
                     binding.containerSpeedLive.tvTelemetryPing.text = pingDisplay
                     if (ping in 1..9998) {
-                        nodePingsMs[currentActiveNodeId()] = ping
+                        nodePingsMs[currentActiveNodeId()] = ping.toInt()
                         updateServerCardPingBadgeOnly()
                     }
                     binding.tvStatusSub.text = String.format(
@@ -3299,7 +3299,7 @@ class MainActivity : AppCompatActivity() {
                                     getString(R.string.refresh_paid_no_key)
                                 } else {
                                     val p = pingRepository.measurePing(s, timeoutMs = 1200)
-                                    if (p in 1..9998) measuredNodePing = p
+                                    if (p in 1..9998) measuredNodePing = p.toInt()
                                     val label = if (s.isHysteria2) "Hysteria 2" else "XHTTP"
                                     if (p in 1..9998) "$p ms ($label)" else getString(R.string.ping_timeout)
                                 }
@@ -3310,7 +3310,7 @@ class MainActivity : AppCompatActivity() {
                                     getString(R.string.refresh_paid_no_key)
                                 } else {
                                     val p = pingRepository.measurePing(s, timeoutMs = 1200)
-                                    if (p in 1..9998) measuredNodePing = p
+                                    if (p in 1..9998) measuredNodePing = p.toInt()
                                     val label = if (s.isHysteria2) "Hysteria 2" else "XHTTP"
                                     if (p in 1..9998) "$p ms ($label)" else getString(R.string.ping_timeout)
                                 }
@@ -3332,7 +3332,7 @@ class MainActivity : AppCompatActivity() {
                                 val xhttpRes = xhttpDeferred?.await()
                                 val best = listOfNotNull(hy2Res, xhttpRes).minByOrNull { it.first }
                                 if (best != null) {
-                                    measuredNodePing = best.first
+                                    measuredNodePing = best.first.toInt()
                                     "${best.first} ms (${best.second})"
                                 } else {
                                     getString(R.string.ping_timeout)
