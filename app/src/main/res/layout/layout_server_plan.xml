@@ -1,89 +1,118 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/btnServerPickerRow"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/miragePillBg"
+    android:background="?android:attr/selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="3dp">
+    android:paddingStart="4dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="4dp">
 
-    <TextView
-        android:id="@+id/btnPlanFree"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:background="@drawable/bg_pill_active"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center"
-        android:maxLines="1"
-        android:paddingStart="10dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="8dp"
-        android:text="@string/plan_free"
-        android:textColor="#FFFFFF"
-        android:textSize="12.5sp"
-        android:textStyle="bold"
-        app:autoSizeMaxTextSize="12.5sp"
-        app:autoSizeMinTextSize="9.5sp"
-        app:autoSizeStepGranularity="0.5sp"
-        app:autoSizeTextType="uniform" />
-
-    <LinearLayout
-        android:id="@+id/btnPlanFranceGroup"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:layout_weight="1.25"
-        android:background="@android:color/transparent"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:paddingTop="3dp"
-        android:paddingBottom="3dp">
-
-        <ImageView
-            android:id="@+id/ivPaidNodeFlag"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="6dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_switzerland" />
+    <!-- Left square badge: country code (FI/NL/DE/TR) or globe for Free -->
+    <FrameLayout
+        android:id="@+id/containerServerBadge"
+        android:layout_width="42dp"
+        android:layout_height="42dp">
 
         <TextView
-            android:id="@+id/btnPlanFrance"
+            android:id="@+id/tvServerCode"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@android:color/transparent"
-            android:maxLines="1"
-            android:paddingStart="8dp"
-            android:paddingTop="5dp"
-            android:paddingEnd="4dp"
-            android:paddingBottom="5dp"
-            android:text="@string/plan_france"
-            android:textColor="@color/ink_soft"
-            android:textSize="12.5sp"
-            android:textStyle="bold"
-            app:autoSizeMaxTextSize="12.5sp"
-            app:autoSizeMinTextSize="9.5sp"
-            app:autoSizeStepGranularity="0.5sp"
-            app:autoSizeTextType="uniform" />
+            android:layout_gravity="center"
+            android:text="FI"
+            android:textColor="@color/ink"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
 
         <ImageView
-            android:id="@+id/btnPaidServerChevron"
-            android:layout_width="26dp"
-            android:layout_height="26dp"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="4dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:clickable="true"
-            android:contentDescription="@string/paid_server_picker_title"
-            android:focusable="true"
-            android:padding="6dp"
-            android:src="@drawable/ic_arrow_down" />
+            android:id="@+id/ivServerGlobe"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_globe"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- Middle title + tier badge + region subtitle -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="8dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvServerTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/plan_france"
+                android:textColor="@color/ink"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvServerTierBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingStart="6dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="2dp"
+                android:text="@string/server_tier_vip"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvServerSubtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/server_region_vip_default"
+            android:textColor="@color/ink_soft"
+            android:textSize="12sp" />
     </LinearLayout>
+
+    <!-- Right ping pill + chevron -->
+    <TextView
+        android:id="@+id/tvServerPingPill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:paddingStart="9dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="9dp"
+        android:paddingBottom="4dp"
+        android:text="—"
+        android:textSize="11.5sp"
+        android:textStyle="bold" />
+
+    <ImageView
+        android:id="@+id/ivServerChevron"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="6dp"
+        android:contentDescription="@string/server_picker_title"
+        android:src="@drawable/ic_chevron_right" />
 </LinearLayout>

@@ -77,6 +77,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.Window
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.ImageView
@@ -103,6 +104,7 @@ import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -126,6 +128,11 @@ class MainActivity : AppCompatActivity() {
     private val snowOverlayLocation = IntArray(2)
     private var cachedHasWallpaper: Boolean = false
     private var isActivityResumed: Boolean = false
+    private var activeScreen: Int = SCREEN_MAIN
+    private val nodePingsMs = mutableMapOf<String, Int>()
+    private var lastPickerPingMs: Long = 0L
+    private var serverPickerPingJob: Job? = null
+    private var serverPickerDialog: Dialog? = null
     private lateinit var settingsRepository: SettingsRepository
     private var uiStyleRow: LinearLayout? = null
     private var uiStyleSwitch: MirageSwitch? = null
@@ -496,7 +503,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnConnect.updateSize(button)
         binding.connectGlowRing.updateSize((button * GLOW_RATIO).toInt())
-        binding.musicBeatVisualizer.updateSize((button * 1.54f).toInt())
+        binding.musicBeatVisualizer.updateSize((button * 1.46f).toInt())
         binding.musicBeatVisualizer.setInnerButtonDiameterPx(button.toFloat())
     }
 
@@ -525,7 +532,6 @@ class MainActivity : AppCompatActivity() {
         refreshNodeStatus()
         refreshKillSwitchRow()
         syncSettingsSwitches()
-        updateActiveProtectionChips()
         com.naua_security_mirage.app.vpn.AppAutoVpnMonitorService.syncState(this)
         updateAutoVpnControlsUI()
         updatePerAppSettingDescription()
@@ -544,6 +550,9 @@ class MainActivity : AppCompatActivity() {
         newYearBackdrop.setAnimationsPaused(!festive)
         newYearSnowOverlay.setAnimationsPaused(!festive)
         syncMusicVisualizer()
+        if (nodePingsMs.isEmpty() || System.currentTimeMillis() - lastPickerPingMs > 60_000L) {
+            refreshPickerPingsInBackground(force = false)
+        }
     }
 
     override fun onPause() {
@@ -554,6 +563,13 @@ class MainActivity : AppCompatActivity() {
         glassSyncHandler.removeCallbacks(glassSyncRunnable)
         stopAuroraTickLoop()
         super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            syncMusicVisualizer()
+        }
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
@@ -939,201 +955,51 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showPaidServerPicker() {
-        val anchor = binding.containerServerPlan.btnPlanFranceGroup
-        val choices = paidNodeChoices()
-        if (choices.isEmpty()) return
-        val style = planPickerStyle()
-        val density = style.density
-        val list = planPickerList(style)
-
-        val popup = PopupWindow(
-            list,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            true
-        )
-        popup.elevation = 12f * density
-
-        val selectedPlan = if (settingsRepository.isPaidPlan()) {
-            settingsRepository.selectedServerPlan
-        } else {
-            settingsRepository.lastPaidPlan
-        }
-        val maxLabelWidth = (resources.displayMetrics.widthPixels - (64f * density).toInt())
-            .coerceAtLeast((160f * density).toInt())
-        for (choice in choices) {
-            val selected = choice.plan == selectedPlan
-            lateinit var row: LinearLayout
-            row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                isClickable = true
-                isFocusable = true
-                setPadding(
-                    (12f * density).toInt(),
-                    (10f * density).toInt(),
-                    (14f * density).toInt(),
-                    (10f * density).toInt()
-                )
-                setOnClickListener {
-                    AnimationHelper.bounceClick(row, minScale = 0.97f, durationMs = 140)
-                    popup.dismiss()
-                    requestPaidPlan(choice.plan)
-                }
-            }
-            row.addView(TextView(this).apply {
-                text = choice.label
-                setTextColor(if (selected) style.accent else style.titleColor)
-                textSize = 14f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                maxWidth = maxLabelWidth
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            })
-            if (selected) {
-                row.addView(TextView(this).apply {
-                    text = "✓"
-                    setTextColor(style.accent)
-                    textSize = 15f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        marginStart = (10f * density).toInt()
-                    }
-                })
-            }
-            list.addView(row)
-        }
-
-        popup.showAsDropDown(anchor, 0, (4f * density).toInt())
-        AnimationHelper.popIn(list, durationMs = 150)
-        AnimationHelper.attachPressAnimations(list)
+    private fun serverRegionLabel(code: String): String = when (ServerDisplayInfo.regionKeyFor(code)) {
+        "fi" -> getString(R.string.server_region_fi)
+        "nl" -> getString(R.string.server_region_nl)
+        "de" -> getString(R.string.server_region_de)
+        "tr" -> getString(R.string.server_region_tr)
+        "by" -> getString(R.string.server_region_by)
+        else -> getString(R.string.server_region_vip_default)
     }
+
+    private fun pingColorFor(pingMs: Int, isLight: Boolean): Int = when {
+        pingMs in 1..69 -> if (isLight) 0xFF047857.toInt() else 0xFF34D399.toInt()
+        pingMs in 70..160 -> if (isLight) 0xFFB45309.toInt() else 0xFFFDE68A.toInt()
+        pingMs in 161..9998 -> if (isLight) 0xFFBE123C.toInt() else 0xFFFB7185.toInt()
+        else -> if (isLight) 0xFF64748B.toInt() else 0xFF94A3B8.toInt()
+    }
+
+    private fun pingBgColorFor(pingMs: Int, isLight: Boolean): Int = when {
+        pingMs in 1..69 -> if (isLight) 0x1A059669 else 0x2410B981
+        pingMs in 70..160 -> if (isLight) 0x1AD97706 else 0x24F59E0B
+        pingMs in 161..9998 -> if (isLight) 0x1AE11D48 else 0x24F43F5E
+        else -> if (isLight) 0x140F172A else 0x1F334155
+    }
+
+    private fun pingStrokeColorFor(pingMs: Int, isLight: Boolean): Int = when {
+        pingMs in 1..69 -> if (isLight) 0x4D059669 else 0x5534D399
+        pingMs in 70..160 -> if (isLight) 0x4DD97706 else 0x55FBBF24
+        pingMs in 161..9998 -> if (isLight) 0x4DE11D48 else 0x55FB7185
+        else -> if (isLight) 0x3364748B else 0x3D94A3B8
+    }
+
+    private fun formatPingText(pingMs: Int?): String = when {
+        pingMs != null && pingMs in 1..9998 -> getString(R.string.server_ping_ms, pingMs)
+        else -> "—"
+    }
+
+    private fun selectFreePlan() {
+        if (settingsRepository.selectedServerPlan != SettingsRepository.PLAN_FREE) {
+            settingsRepository.selectedServerPlan = SettingsRepository.PLAN_FREE
+            updateServerPlanSelectorUI()
+            handleServerPlanChanged()
+        }
+    }
+
     private fun freeNodeKeyOf(server: VlessServer): String =
         listOf(server.address, server.port.toString(), server.uuid).joinToString("|")
-
-    private fun showFreeServerPicker() {
-        val anchor = binding.containerServerPlan.btnPlanFree
-        val style = planPickerStyle()
-        val density = style.density
-        val list = planPickerList(style)
-        val popup = PopupWindow(
-            list,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            true
-        )
-        popup.elevation = 12f * density
-        popup.setOnDismissListener { freePickerJob?.cancel() }
-
-        fillFreePickerRows(list, popup, style, freePickerSnapshot)
-
-        popup.showAsDropDown(anchor, 0, (4f * density).toInt())
-        AnimationHelper.popIn(list, durationMs = 150)
-        AnimationHelper.attachPressAnimations(list)
-
-        freePickerJob?.cancel()
-        freePickerJob = lifecycleScope.launch {
-            val measured = withContext(Dispatchers.IO) {
-                runCatching {
-                    val servers = vlessKeyRepository.getVlessServers()
-                    if (servers.isEmpty()) emptyList<VlessServer>() else pingRepository.measureAllPings(servers)
-                }.getOrNull()
-            } ?: return@launch
-            freePickerSnapshot = measured
-            if (!popup.isShowing) return@launch
-            fillFreePickerRows(list, popup, style, measured)
-            runCatching { popup.update() }
-        }
-    }
-
-    private fun fillFreePickerRows(
-        list: LinearLayout,
-        popup: PopupWindow,
-        style: PlanPickerStyle,
-        servers: List<VlessServer>
-    ) {
-        val density = style.density
-        val preferredKey = settingsRepository.preferredFreeNodeKey
-        list.removeAllViews()
-
-        val rows = mutableListOf<Pair<String?, String>>()
-        rows.add(null to getString(R.string.free_server_auto))
-        val tagCounts = servers.groupingBy { it.tag }.eachCount()
-        val tagSeen = mutableMapOf<String, Int>()
-        servers.forEachIndexed { index, server ->
-            val ping = if (server.pingMs in 1..9998) {
-                getString(R.string.picker_ping_format, server.pingMs.toInt())
-            } else {
-                getString(R.string.ping_timeout)
-            }
-            val baseName = server.tag.ifBlank { getString(R.string.free_server_node_format, index + 1) }
-            val seen = (tagSeen[baseName] ?: 0) + 1
-            tagSeen[baseName] = seen
-            val displayName = if ((tagCounts[server.tag] ?: 1) > 1) "$baseName #$seen" else baseName
-            rows.add(
-                freeNodeKeyOf(server) to "$displayName · $ping"
-            )
-        }
-
-        for (row in rows) {
-            val key = row.first
-            val label = row.second
-            val selected = if (key == null) preferredKey.isNullOrBlank() else key == preferredKey
-            lateinit var rowView: LinearLayout
-            rowView = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                isClickable = true
-                isFocusable = true
-                setPadding(
-                    (12f * density).toInt(),
-                    (10f * density).toInt(),
-                    (14f * density).toInt(),
-                    (10f * density).toInt()
-                )
-                setOnClickListener {
-                    AnimationHelper.bounceClick(rowView, minScale = 0.97f, durationMs = 140)
-                    popup.dismiss()
-                    settingsRepository.preferredFreeNodeKey = key
-                    applyFreeNodeChoice(label)
-                }
-            }
-            rowView.addView(TextView(this).apply {
-                text = label
-                setTextColor(if (selected) style.accent else style.titleColor)
-                textSize = 14f
-                setTypeface(typeface, Typeface.BOLD)
-                maxLines = 1
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            })
-            if (selected) {
-                rowView.addView(TextView(this).apply {
-                    text = "✓"
-                    setTextColor(style.accent)
-                    textSize = 15f
-                    setTypeface(typeface, Typeface.BOLD)
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        marginStart = (10f * density).toInt()
-                    }
-                })
-            }
-            list.addView(rowView)
-        }
-    }
 
     private fun applyFreeNodeChoice(label: String) {
         AppLogger.i("FreeNodes", "Выбран бесплатный узел: $label")
@@ -1143,6 +1009,363 @@ class MainActivity : AppCompatActivity() {
             AppLogger.i("FreeNodes", "Переподключение на выбранный бесплатный узел")
             MirageVpnService.reconnect(this)
         }
+        updateServerPlanSelectorUI()
+    }
+
+    private fun measureLinksForNode(node: PaidNode): List<String> {
+        val manager = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance
+        if (!manager.hasActiveSubscription()) return emptyList()
+        return when (node.kind) {
+            PaidNode.Kind.FRANCE -> manager.getFranceLinks().ifEmpty {
+                listOfNotNull(manager.getActiveVlessKey())
+            }
+            PaidNode.Kind.BELARUS, PaidNode.Kind.TURKEY -> manager.getBelarusLinks().ifEmpty {
+                listOfNotNull(manager.getActiveBelarusVlessKey())
+            }
+            PaidNode.Kind.VLESS -> manager.getNodeLinks(node.id).ifEmpty {
+                listOfNotNull(manager.getNodeVlessKey(node.id))
+            }
+        }
+    }
+
+    private fun refreshPickerPingsInBackground(
+        force: Boolean,
+        onNodeUpdated: ((nodeId: String, pingMs: Int) -> Unit)? = null,
+        onFreeListUpdated: ((List<VlessServer>) -> Unit)? = null
+    ) {
+        if (!force && serverPickerPingJob?.isActive == true) return
+        serverPickerPingJob?.cancel()
+        lastPickerPingMs = System.currentTimeMillis()
+        serverPickerPingJob = lifecycleScope.launch(Dispatchers.IO) {
+            val nodes = AppConfigRepository.nodes()
+            val manager = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance
+            val hasSub = manager.hasActiveSubscription()
+
+            if (hasSub && nodes.isNotEmpty()) {
+                coroutineScope {
+                    nodes.map { node ->
+                        async {
+                            val links = runCatching { measureLinksForNode(node) }.getOrDefault(emptyList())
+                            val preferred = settingsRepository.getProtocolForNode(node.id)
+                            val hy2 = links.firstOrNull { it.startsWith("hysteria2://", true) || it.startsWith("hy2://", true) }
+                            val xhttp = links.firstOrNull { it.contains("type=xhttp", true) || it.contains("xhttp", true) }
+                                ?: links.firstOrNull { it.startsWith("vless://", true) }
+                            val targetLink = when (preferred) {
+                                SettingsRepository.PROTOCOL_HYSTERIA2 -> hy2 ?: xhttp
+                                SettingsRepository.PROTOCOL_XHTTP -> xhttp ?: hy2
+                                else -> xhttp ?: hy2
+                            } ?: return@async
+                            val srv = com.naua_security_mirage.app.data.model.VlessServer.fromUri(targetLink, node.label())
+                                ?: return@async
+                            val p = runCatching { pingRepository.measurePing(srv, timeoutMs = 1200) }.getOrDefault(-1)
+                            if (p in 1..9998) {
+                                withContext(Dispatchers.Main) {
+                                    nodePingsMs[node.id] = p
+                                    if (currentActiveNodeId() == node.id) {
+                                        updateServerCardPingBadgeOnly()
+                                    }
+                                    onNodeUpdated?.invoke(node.id, p)
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+            }
+
+            val freeMeasured = runCatching {
+                val servers = vlessKeyRepository.getVlessServers(forceRefresh = false)
+                if (servers.isEmpty()) emptyList<VlessServer>()
+                else pingRepository.measureAllPings(servers, probeTimeoutMs = 900, totalBudgetMs = 2600L, samples = 1)
+            }.getOrNull()
+
+            if (freeMeasured != null) {
+                val bestPing = freeMeasured.mapNotNull { it.pingMs.takeIf { ms -> ms in 1..9998 }?.toInt() }.minOrNull()
+                withContext(Dispatchers.Main) {
+                    freePickerSnapshot = freeMeasured
+                    if (bestPing != null) {
+                        nodePingsMs[SettingsRepository.PLAN_FREE] = bestPing
+                        if (currentActiveNodeId() == SettingsRepository.PLAN_FREE) {
+                            updateServerCardPingBadgeOnly()
+                        }
+                        onNodeUpdated?.invoke(SettingsRepository.PLAN_FREE, bestPing)
+                    }
+                    onFreeListUpdated?.invoke(freeMeasured)
+                }
+            }
+        }
+    }
+
+    private fun showServerPickerDialog() {
+        serverPickerDialog?.dismiss()
+        val d = resources.displayMetrics.density
+        val isLightCtx = currentIsLightContext()
+        val isNewYear = !isLightCtx && isNewYearThemeActive()
+        val titleColor = themedTitleColor(isLightCtx)
+        val subtitleColor = themedSubtitleColor(isLightCtx)
+        val accent = themedAccentColor()
+
+        val root = layoutInflater.inflate(R.layout.dialog_server_picker, null)
+        root.background = getSettingsGlassCardDrawable(isLightCtx, 24f, SettingsCardVariant.DIALOG)
+        root.findViewById<TextView>(R.id.tvServerPickerTitle)?.setTextColor(titleColor)
+        root.findViewById<TextView>(R.id.tvServerPickerSubtitle)?.setTextColor(subtitleColor)
+
+        val closeBtn = root.findViewById<FrameLayout>(R.id.btnServerPickerClose)
+        val closeIcon = root.findViewById<ImageView>(R.id.ivServerPickerClose)
+        closeBtn?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (isLightCtx) 0x140F172A else 0x1F94A3B8)
+            setStroke((1f * d).toInt().coerceAtLeast(1), if (isLightCtx) 0x260F172A else 0x2E94B3D6)
+        }
+        closeIcon?.imageTintList = ColorStateList.valueOf(titleColor)
+
+        val listContainer = root.findViewById<LinearLayout>(R.id.containerServerPickerList)
+        val btnToggleFree = root.findViewById<TextView>(R.id.btnToggleFreeNodes)
+        val freeSublist = root.findViewById<LinearLayout>(R.id.containerFreeNodesSublist)
+        btnToggleFree?.setTextColor(subtitleColor)
+
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(root)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.72f)
+            setGravity(Gravity.BOTTOM)
+            setLayout(
+                resources.displayMetrics.widthPixels,
+                android.view.WindowManager.LayoutParams.WRAP_CONTENT
+            )
+            attributes = attributes.apply {
+                y = (10f * d).toInt()
+            }
+        }
+        dialog.setOnDismissListener {
+            if (serverPickerDialog === dialog) serverPickerDialog = null
+        }
+        closeBtn?.setOnClickListener {
+            AnimationHelper.bounceClick(it, minScale = 0.88f, durationMs = 130) {
+                dialog.dismiss()
+            }
+        }
+
+        val activePlanId = currentActiveNodeId()
+        val pingViews = mutableMapOf<String, TextView>()
+
+        fun styleRowCard(rowRoot: View, selected: Boolean) {
+            rowRoot.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 16f * d
+                when {
+                    selected && isNewYear -> {
+                        setColor(0x28D99F3F)
+                        setStroke((1.3f * d).toInt().coerceAtLeast(1), 0x8CF2CA6B.toInt())
+                    }
+                    selected && isLightCtx -> {
+                        setColor(0x140284C7)
+                        setStroke((1.3f * d).toInt().coerceAtLeast(1), 0x800284C7.toInt())
+                    }
+                    selected -> {
+                        setColor(0x220EA5E9)
+                        setStroke((1.3f * d).toInt().coerceAtLeast(1), 0x8C38BDF8.toInt())
+                    }
+                    isLightCtx -> {
+                        setColor(0x0D0F172A)
+                        setStroke((1f * d).toInt().coerceAtLeast(1), 0x1F0F172A)
+                    }
+                    else -> {
+                        setColor(0x141E293B)
+                        setStroke((1f * d).toInt().coerceAtLeast(1), 0x2494B3D6)
+                    }
+                }
+            }
+        }
+
+        fun styleBadgeBox(box: FrameLayout, isFreeRow: Boolean) {
+            box.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 12f * d
+                setColor(when {
+                    isLightCtx -> 0x140F172A
+                    isFreeRow -> 0x240EA5E9
+                    else -> 0x55060D1A
+                })
+                setStroke(
+                    (1f * d).toInt().coerceAtLeast(1),
+                    if (isLightCtx) 0x220F172A else 0x2B94B3D6
+                )
+            }
+        }
+
+        fun addServerRow(
+            nodeId: String,
+            code: String?,
+            name: String,
+            region: String,
+            pingMs: Int?,
+            isFreeRow: Boolean,
+            onClick: () -> Unit
+        ) {
+            val row = layoutInflater.inflate(R.layout.row_server_picker, listContainer, false)
+            val selected = nodeId == activePlanId
+            styleRowCard(row, selected)
+
+            val badgeBox = row.findViewById<FrameLayout>(R.id.containerRowBadge)
+            val tvCode = row.findViewById<TextView>(R.id.tvRowServerCode)
+            val ivGlobe = row.findViewById<ImageView>(R.id.ivRowServerGlobe)
+            styleBadgeBox(badgeBox, isFreeRow)
+            if (isFreeRow) {
+                tvCode.visibility = View.GONE
+                ivGlobe.visibility = View.VISIBLE
+                ivGlobe.imageTintList = ColorStateList.valueOf(if (isLightCtx) 0xFF0284C7.toInt() else 0xFF38BDF8.toInt())
+            } else {
+                ivGlobe.visibility = View.GONE
+                tvCode.visibility = View.VISIBLE
+                tvCode.text = code ?: "VP"
+                tvCode.setTextColor(titleColor)
+            }
+
+            row.findViewById<TextView>(R.id.tvRowServerName).apply {
+                text = name
+                setTextColor(titleColor)
+            }
+            row.findViewById<TextView>(R.id.tvRowServerRegion).apply {
+                text = region
+                setTextColor(subtitleColor)
+            }
+            val tvPing = row.findViewById<TextView>(R.id.tvRowServerPing)
+            val pVal = pingMs ?: -1
+            tvPing.text = formatPingText(pingMs)
+            tvPing.setTextColor(pingColorFor(pVal, isLightCtx))
+            pingViews[nodeId] = tvPing
+
+            row.setOnClickListener {
+                AnimationHelper.bounceClick(row, minScale = 0.98f, durationMs = 130) {
+                    dialog.dismiss()
+                    onClick()
+                }
+            }
+            listContainer.addView(row)
+        }
+
+        val nodes = AppConfigRepository.nodes()
+        for (node in nodes) {
+            val cleanName = ServerDisplayInfo.stripFlagEmoji(node.label())
+            val code = ServerDisplayInfo.countryCodeFor(node.id, node.flag, node.label())
+            val region = serverRegionLabel(code)
+            addServerRow(
+                nodeId = node.id,
+                code = code,
+                name = cleanName,
+                region = region,
+                pingMs = nodePingsMs[node.id],
+                isFreeRow = false
+            ) {
+                requestPaidPlan(node.id)
+            }
+        }
+
+        val freeSubtitle = if (!settingsRepository.preferredFreeNodeKey.isNullOrBlank()) {
+            freePickerSnapshot.firstOrNull { freeNodeKeyOf(it) == settingsRepository.preferredFreeNodeKey }
+                ?.tag?.takeIf { it.isNotBlank() }
+                ?: getString(R.string.server_free_subtitle_auto)
+        } else {
+            getString(R.string.server_free_subtitle_auto)
+        }
+        addServerRow(
+            nodeId = SettingsRepository.PLAN_FREE,
+            code = null,
+            name = getString(R.string.server_free_title),
+            region = freeSubtitle,
+            pingMs = nodePingsMs[SettingsRepository.PLAN_FREE],
+            isFreeRow = true
+        ) {
+            selectFreePlan()
+        }
+
+        fun fillFreeSublist(servers: List<VlessServer>) {
+            freeSublist.removeAllViews()
+            val preferredKey = settingsRepository.preferredFreeNodeKey
+            val entries = mutableListOf<Triple<String?, String, Int?>>()
+            entries.add(Triple(null, getString(R.string.free_server_auto), null))
+            val tagCounts = servers.groupingBy { it.tag }.eachCount()
+            val tagSeen = mutableMapOf<String, Int>()
+            servers.forEachIndexed { idx, srv ->
+                val base = srv.tag.ifBlank { getString(R.string.free_server_node_format, idx + 1) }
+                val seen = (tagSeen[base] ?: 0) + 1
+                tagSeen[base] = seen
+                val display = if ((tagCounts[srv.tag] ?: 1) > 1) "$base #$seen" else base
+                val ping = srv.pingMs.takeIf { it in 1..9998 }?.toInt()
+                entries.add(Triple(freeNodeKeyOf(srv), display, ping))
+            }
+            for ((key, label, ping) in entries) {
+                val sel = if (key == null) preferredKey.isNullOrBlank() else key == preferredKey
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    isClickable = true
+                    isFocusable = true
+                    setPadding((12f * d).toInt(), (9f * d).toInt(), (12f * d).toInt(), (9f * d).toInt())
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 12f * d
+                        setColor(if (sel) ColorUtils.setAlphaComponent(accent, 28) else Color.TRANSPARENT)
+                    }
+                    setOnClickListener {
+                        settingsRepository.preferredFreeNodeKey = key
+                        settingsRepository.selectedServerPlan = SettingsRepository.PLAN_FREE
+                        dialog.dismiss()
+                        applyFreeNodeChoice(label)
+                        handleServerPlanChanged()
+                    }
+                }
+                item.addView(TextView(this).apply {
+                    text = label
+                    setTextColor(if (sel) accent else titleColor)
+                    textSize = 13f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                if (ping != null) {
+                    item.addView(TextView(this).apply {
+                        text = getString(R.string.server_ping_ms, ping)
+                        setTextColor(pingColorFor(ping, isLightCtx))
+                        textSize = 12f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    })
+                }
+                freeSublist.addView(item)
+            }
+        }
+
+        fillFreeSublist(freePickerSnapshot)
+        btnToggleFree?.setOnClickListener {
+            val expand = freeSublist.visibility != View.VISIBLE
+            freeSublist.visibility = if (expand) View.VISIBLE else View.GONE
+            btnToggleFree.text = getString(R.string.server_free_choose_node) + if (expand) " ▴" else " ▾"
+        }
+        btnToggleFree?.text = "${getString(R.string.server_free_choose_node)} ▾"
+
+        serverPickerDialog = dialog
+        dialog.show()
+        AnimationHelper.popIn(root, durationMs = 190)
+
+        refreshPickerPingsInBackground(
+            force = true,
+            onNodeUpdated = { id, ping ->
+                if (dialog.isShowing) {
+                    pingViews[id]?.apply {
+                        text = formatPingText(ping)
+                        setTextColor(pingColorFor(ping, isLightCtx))
+                    }
+                }
+            },
+            onFreeListUpdated = { measured ->
+                if (dialog.isShowing) {
+                    fillFreeSublist(measured)
+                }
+            }
+        )
     }
 
     private fun setupServerPlanSelector() {
@@ -1166,82 +1389,25 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.containerServerPlan.btnPlanFree.setOnClickListener {
-            if (settingsRepository.selectedServerPlan != SettingsRepository.PLAN_FREE) {
-                settingsRepository.selectedServerPlan = SettingsRepository.PLAN_FREE
-                animateServerPlanSwitch(isPaid = false)
-                handleServerPlanChanged()
-            } else {
-                AnimationHelper.bounceClick(
-                    binding.containerServerPlan.btnPlanFree,
-                    minScale = 0.94f,
-                    durationMs = 140
-                )
-                showFreeServerPicker()
-            }
-        }
-
-        binding.containerServerPlan.btnPlanFranceGroup.setOnClickListener {
-            requestPaidPlan(paidNodePlanForLabel())
-        }
-
-        binding.containerServerPlan.btnPaidServerChevron.setOnClickListener {
-            AnimationHelper.bounceClick(
-                binding.containerServerPlan.btnPaidServerChevron,
-                minScale = 0.86f,
-                durationMs = 140
-            )
-            showPaidServerPicker()
+        binding.containerServerPlan.btnServerPickerRow.setOnClickListener {
+            AnimationHelper.bounceClick(it, minScale = 0.98f, durationMs = 130)
+            showServerPickerDialog()
         }
     }
 
     private fun animateServerPlanSwitch(isPaid: Boolean) {
-        val activeView = if (isPaid) binding.containerServerPlan.btnPlanFranceGroup else binding.containerServerPlan.btnPlanFree
-        val inactiveView = if (isPaid) binding.containerServerPlan.btnPlanFree else binding.containerServerPlan.btnPlanFranceGroup
-
-        activeView.background = ContextCompat.getDrawable(this, R.drawable.bg_pill_active)
-        inactiveView.background = ColorDrawable(Color.TRANSPARENT)
-
-        AnimationHelper.animateDirect(
-            durationMs = 280L,
-            interpolator = AnimationHelper.SpringOvershoot(1.6f),
-            onUpdate = { fraction ->
-                val scale = 0.88f + (1f - 0.88f) * fraction
-                activeView.scaleX = scale
-                activeView.scaleY = scale
-                activeView.alpha = 0.6f + 0.4f * fraction.coerceIn(0f, 1f)
-            },
-            onEnd = {
-                activeView.scaleX = 1f
-                activeView.scaleY = 1f
-                activeView.alpha = 1f
-            }
-        )
-
+        val row = binding.containerServerPlan.btnServerPickerRow
         AnimationHelper.animateDirect(
             durationMs = 200L,
             interpolator = AnimationHelper.EaseOutCubic,
             onUpdate = { fraction ->
-                val scale = 1.04f - 0.04f * fraction
-                inactiveView.scaleX = scale
-                inactiveView.scaleY = scale
+                val scale = 0.96f + 0.04f * fraction
+                row.scaleX = scale
+                row.scaleY = scale
             },
             onEnd = {
-                inactiveView.scaleX = 1f
-                inactiveView.scaleY = 1f
-            }
-        )
-
-        val container = binding.containerServerPlan.root
-        AnimationHelper.animateDirect(
-            durationMs = 220L,
-            interpolator = AnimationHelper.SpringOvershoot(1.2f),
-            onUpdate = { fraction ->
-                val dx = if (isPaid) 3.5f * (1f - fraction) else -3.5f * (1f - fraction)
-                container.translationX = dx
-            },
-            onEnd = {
-                container.translationX = 0f
+                row.scaleX = 1f
+                row.scaleY = 1f
             }
         )
     }
@@ -1301,84 +1467,110 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateServerCardPingBadgeOnly() {
+        val isLightCtx = currentIsLightContext()
+        val d = resources.displayMetrics.density
+        val activeId = currentActiveNodeId()
+        val pingMs = nodePingsMs[activeId]
+        val pVal = pingMs ?: -1
+        binding.containerServerPlan.tvServerPingPill.apply {
+            text = formatPingText(pingMs)
+            setTextColor(pingColorFor(pVal, isLightCtx))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 999f * d
+                setColor(pingBgColorFor(pVal, isLightCtx))
+                setStroke((1f * d).toInt().coerceAtLeast(1), pingStrokeColorFor(pVal, isLightCtx))
+            }
+        }
+    }
+
     private fun updateServerPlanSelectorUI() {
         val nodes = AppConfigRepository.nodes()
-        val hasPaidNodes = nodes.isNotEmpty()
-        binding.containerServerPlan.btnPlanFranceGroup.visibility =
-            if (hasPaidNodes) View.VISIBLE else View.GONE
-        if (!hasPaidNodes && settingsRepository.selectedServerPlan != SettingsRepository.PLAN_FREE) {
+        if (nodes.isEmpty() && settingsRepository.selectedServerPlan != SettingsRepository.PLAN_FREE) {
             settingsRepository.selectedServerPlan = SettingsRepository.PLAN_FREE
         }
         val plan = settingsRepository.selectedServerPlan
-        val isPaid = settingsRepository.isPaidPlan(plan) && AppConfigRepository.node(plan) != null
-        val customText = settingsRepository.customTextColor
-        val hasWallpaper = !settingsRepository.customBgImagePath.isNullOrEmpty() &&
-            java.io.File(settingsRepository.customBgImagePath ?: "").exists()
-        val isLightNow = !hasWallpaper && (settingsRepository.themePreset == SettingsRepository.THEME_LIGHT ||
-            (settingsRepository.customBgColor != 0 &&
-                ColorUtils.calculateLuminance(settingsRepository.customBgColor) > 0.5))
-        val inactiveText = if (customText != 0) {
-            customText
-        } else if (isLightNow) {
-            Color.parseColor("#0F172A")
-        } else if (isNewYearThemeActive()) {
-            Color.parseColor("#9CC2DF")
-        } else {
-            ContextCompat.getColor(this, R.color.ink_soft)
-        }
-        val d = resources.displayMetrics.density
-        val trackBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 15f * d
-            setColor(if (isLightNow) 0xFFE2E8F0.toInt() else 0x80060D1A.toInt())
-            setStroke((1f * d).toInt().coerceAtLeast(1), if (isLightNow) 0xFFCBD5E1.toInt() else 0x2994B3D6)
-        }
-        binding.containerServerPlan.root.background = trackBg
+        val activePaidNode = if (settingsRepository.isPaidPlan(plan)) AppConfigRepository.node(plan) else null
+        val isPaid = activePaidNode != null
+        val isLightNow = currentIsLightContext()
         val isNewYear = !isLightNow && isNewYearThemeActive()
-        val activePillBg = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            if (isNewYear) intArrayOf(0xFFD99F3F.toInt(), 0xFFF2CA6B.toInt())
-            else intArrayOf(0xFF0EA5E9.toInt(), 0xFF22D3EE.toInt())
-        ).apply {
+        val titleColor = themedTitleColor(isLightNow)
+        val subtitleColor = themedSubtitleColor(isLightNow)
+        val d = resources.displayMetrics.density
+
+        binding.containerServerPlan.root.background = ColorDrawable(Color.TRANSPARENT)
+
+        binding.containerServerPlan.containerServerBadge.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 12f * d
+            setColor(when {
+                isLightNow -> 0x140F172A
+                !isPaid -> 0x240EA5E9
+                else -> 0x55060D1A
+            })
+            setStroke((1f * d).toInt().coerceAtLeast(1), if (isLightNow) 0x220F172A else 0x2B94B3D6)
         }
-        val activeTextColor = if (isNewYear) 0xFF1C160B.toInt() else 0xFF07111E.toInt()
-        val label = binding.containerServerPlan.btnPlanFrance
-        val chevron = binding.containerServerPlan.btnPaidServerChevron
-        val paidTarget = if (isPaid) plan else paidNodePlanForLabel()
-        label.setText(paidNodeLabel(paidTarget))
-        // Флаг рисует само название (эмодзи идёт с сервера): отдельная иконка
-        // дублировала его рядом.
-        binding.containerServerPlan.ivPaidNodeFlag.visibility = View.GONE
-        label.setTextColor(if (isPaid) activeTextColor else inactiveText)
-        val density = d
-        val accentColor = themedAccentColor()
-        chevron.visibility = View.VISIBLE
-        chevron.imageTintList = ColorStateList.valueOf(
-            if (isPaid) activeTextColor else accentColor
-        )
-        chevron.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            if (isPaid) {
-                setColor(if (isNewYear) 0x241C160B else 0x2407111E)
-                setStroke((1f * density).toInt().coerceAtLeast(1), if (isNewYear) 0x441C160B else 0x4407111E)
-            } else {
-                setColor(ColorUtils.setAlphaComponent(accentColor, 20))
-                setStroke((1f * density).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(accentColor, 90))
+
+        if (isPaid && activePaidNode != null) {
+            val code = ServerDisplayInfo.countryCodeFor(activePaidNode.id, activePaidNode.flag, activePaidNode.label())
+            val cleanName = ServerDisplayInfo.stripFlagEmoji(activePaidNode.label())
+            binding.containerServerPlan.tvServerCode.visibility = View.VISIBLE
+            binding.containerServerPlan.ivServerGlobe.visibility = View.GONE
+            binding.containerServerPlan.tvServerCode.text = code
+            binding.containerServerPlan.tvServerCode.setTextColor(titleColor)
+            binding.containerServerPlan.tvServerTitle.text = cleanName
+            binding.containerServerPlan.tvServerSubtitle.text = serverRegionLabel(code)
+
+            binding.containerServerPlan.tvServerTierBadge.text = getString(R.string.server_tier_vip)
+            binding.containerServerPlan.tvServerTierBadge.setTextColor(when {
+                isLightNow -> 0xFFB45309.toInt()
+                isNewYear -> 0xFFFDE68A.toInt()
+                else -> 0xFF7DD3FC.toInt()
+            })
+            binding.containerServerPlan.tvServerTierBadge.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 6f * d
+                setColor(when {
+                    isLightNow -> 0x1AD97706
+                    isNewYear -> 0x26F2CA6B
+                    else -> 0x2638BDF8
+                })
+                setStroke((1f * d).toInt().coerceAtLeast(1), when {
+                    isLightNow -> 0x4DD97706
+                    isNewYear -> 0x59F2CA6B
+                    else -> 0x5938BDF8
+                })
+            }
+        } else {
+            val chosenFreeTag = if (!settingsRepository.preferredFreeNodeKey.isNullOrBlank()) {
+                freePickerSnapshot.firstOrNull { freeNodeKeyOf(it) == settingsRepository.preferredFreeNodeKey }
+                    ?.tag?.takeIf { it.isNotBlank() }
+            } else null
+            binding.containerServerPlan.tvServerCode.visibility = View.GONE
+            binding.containerServerPlan.ivServerGlobe.visibility = View.VISIBLE
+            binding.containerServerPlan.ivServerGlobe.imageTintList =
+                ColorStateList.valueOf(if (isLightNow) 0xFF0284C7.toInt() else 0xFF38BDF8.toInt())
+            binding.containerServerPlan.tvServerTitle.text = getString(R.string.server_free_title)
+            binding.containerServerPlan.tvServerSubtitle.text =
+                chosenFreeTag ?: getString(R.string.server_free_subtitle_auto)
+
+            binding.containerServerPlan.tvServerTierBadge.text = getString(R.string.server_tier_free)
+            binding.containerServerPlan.tvServerTierBadge.setTextColor(
+                if (isLightNow) 0xFF475569.toInt() else 0xFFCBD5E1.toInt()
+            )
+            binding.containerServerPlan.tvServerTierBadge.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 6f * d
+                setColor(if (isLightNow) 0x140F172A else 0x29334155)
+                setStroke((1f * d).toInt().coerceAtLeast(1), if (isLightNow) 0x2E64748B else 0x4094A3B8)
             }
         }
-        if (isPaid) {
-            binding.containerServerPlan.btnPlanFranceGroup.background = activePillBg
-            binding.containerServerPlan.btnPlanFree.background = ColorDrawable(Color.TRANSPARENT)
-            binding.containerServerPlan.btnPlanFree.setTextColor(inactiveText)
-            binding.containerServerPlan.btnPlanFree.text = getString(R.string.plan_free)
-        } else {
-            binding.containerServerPlan.btnPlanFranceGroup.background = ColorDrawable(Color.TRANSPARENT)
-            binding.containerServerPlan.btnPlanFree.background = activePillBg
-            binding.containerServerPlan.btnPlanFree.setTextColor(activeTextColor)
-            binding.containerServerPlan.btnPlanFree.text = "${getString(R.string.plan_free)} ▾"
-        }
+
+        binding.containerServerPlan.tvServerTitle.setTextColor(titleColor)
+        binding.containerServerPlan.tvServerSubtitle.setTextColor(subtitleColor)
+        binding.containerServerPlan.ivServerChevron.imageTintList = ColorStateList.valueOf(subtitleColor)
+        updateServerCardPingBadgeOnly()
         updateHintCardVisibility(isPaid = isPaid, animated = false)
         updateProtocolSelectorUI()
     }
@@ -1650,73 +1842,16 @@ class MainActivity : AppCompatActivity() {
         binding.headerBrand.background = null
         binding.headerBrand.setPadding(0, 0, 0, 0)
         binding.tvBrandName.text = getString(R.string.brand_name)
-
-        val d = resources.displayMetrics.density
-        val isLightCtx = currentIsLightContext()
-        val isNewYear = !isLightCtx && isNewYearThemeActive()
-        if (hasActive) {
-            val paidUntilStr = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance
-                .subscription.value?.paidUntil
-            val daysLeft = try {
-                if (!paidUntilStr.isNullOrBlank()) {
-                    val iso = paidUntilStr.take(10)
-                    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-                    val target = sdf.parse(iso)?.time ?: 0L
-                    val diff = target - System.currentTimeMillis()
-                    if (diff > 0L) Math.ceil(diff / 86_400_000.0).toInt() else 0
-                } else {
-                    -1
-                }
-            } catch (_: Throwable) {
-                -1
-            }
-            binding.tvBrandSub.text = if (daysLeft > 0) {
-                getString(R.string.brand_vip_days_fmt, daysLeft)
-            } else {
-                getString(R.string.brand_vip_active)
-            }
-            binding.tvBrandSub.setTextColor(when {
-                isLightCtx -> 0xFFB45309.toInt()
-                isNewYear -> 0xFFFDE68A.toInt()
-                else -> 0xFF7DD3FC.toInt()
-            })
-            binding.tvBrandSub.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 999f * d
-                setColor(when {
-                    isLightCtx -> 0x1FD97706
-                    isNewYear -> 0x24F2CA6B
-                    else -> 0x2438BDF8
-                })
-                setStroke(
-                    (1f * d).toInt().coerceAtLeast(1),
-                    when {
-                        isLightCtx -> 0x66D97706
-                        isNewYear -> 0x66F2CA6B
-                        else -> 0x6638BDF8
-                    }
-                )
-            }
-            val padH = (9f * d).toInt()
-            val padV = (2.5f * d).toInt()
-            binding.tvBrandSub.setPadding(padH, padV, padH, padV)
-            binding.tvBrandSub.isClickable = true
-            binding.tvBrandSub.isFocusable = true
-            binding.tvBrandSub.setOnClickListener {
-                AnimationHelper.bounceClick(it, minScale = 0.94f, durationMs = 140)
-                showSubscriptionDialog()
-            }
-        } else {
-            binding.tvBrandSub.text = getString(R.string.brand_sub)
-            binding.tvBrandSub.background = null
-            binding.tvBrandSub.setPadding(0, 0, 0, 0)
-            binding.tvBrandSub.isClickable = false
-            binding.tvBrandSub.setOnClickListener(null)
-            binding.tvBrandSub.setTextColor(
-                if (themedSubtitleColor != 0) themedSubtitleColor
-                else ContextCompat.getColor(this, R.color.ink_soft)
-            )
-        }
+        binding.tvBrandSub.text = getString(R.string.brand_sub)
+        binding.tvBrandSub.background = null
+        binding.tvBrandSub.setPadding(0, 0, 0, 0)
+        binding.tvBrandSub.isClickable = false
+        binding.tvBrandSub.isFocusable = false
+        binding.tvBrandSub.setOnClickListener(null)
+        binding.tvBrandSub.setTextColor(
+            if (themedSubtitleColor != 0) themedSubtitleColor
+            else ContextCompat.getColor(this, R.color.ink_soft)
+        )
     }
 
     private data class DialogPalette(
@@ -2891,6 +3026,10 @@ class MainActivity : AppCompatActivity() {
                     val pingDisplay = if (ping in 1..9998) getString(R.string.telemetry_ping_fmt, ping) else "—"
                     binding.containerSpeedLive.tvTelemetryTimer.text = timeStr
                     binding.containerSpeedLive.tvTelemetryPing.text = pingDisplay
+                    if (ping in 1..9998) {
+                        nodePingsMs[currentActiveNodeId()] = ping
+                        updateServerCardPingBadgeOnly()
+                    }
                     binding.tvStatusSub.text = String.format(
                         getString(R.string.status_sub_connected_format),
                         timeStr,
@@ -3021,7 +3160,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         updateConnectButtonAppearance()
-        updateActiveProtectionChips()
         syncMusicVisualizer()
         updateVpnActiveNoticeBanner(animated = true)
     }
@@ -3099,6 +3237,7 @@ class MainActivity : AppCompatActivity() {
                     val paidPlan = settingsRepository.selectedServerPlan
                     val paidNode = AppConfigRepository.node(paidPlan)
 
+                    var measuredNodePing = -1
                     val statusText: String = if (paidNode != null && hasPaid) {
                         val preferredProto = settingsRepository.getProtocolForNode(paidNode.id)
                         AppLogger.i("DataRefresh", "Точечное обновление выбранного платного узла ${paidNode.id} (протокол: $preferredProto)")
@@ -3160,6 +3299,7 @@ class MainActivity : AppCompatActivity() {
                                     getString(R.string.refresh_paid_no_key)
                                 } else {
                                     val p = pingRepository.measurePing(s, timeoutMs = 1200)
+                                    if (p in 1..9998) measuredNodePing = p
                                     val label = if (s.isHysteria2) "Hysteria 2" else "XHTTP"
                                     if (p in 1..9998) "$p ms ($label)" else getString(R.string.ping_timeout)
                                 }
@@ -3170,12 +3310,12 @@ class MainActivity : AppCompatActivity() {
                                     getString(R.string.refresh_paid_no_key)
                                 } else {
                                     val p = pingRepository.measurePing(s, timeoutMs = 1200)
+                                    if (p in 1..9998) measuredNodePing = p
                                     val label = if (s.isHysteria2) "Hysteria 2" else "XHTTP"
                                     if (p in 1..9998) "$p ms ($label)" else getString(R.string.ping_timeout)
                                 }
                             }
                             else -> {
-                                // AUTO: параллельный замер обоих протоколов и выбор лучшего
                                 val hy2Deferred = hy2Server?.let { s ->
                                     async {
                                         val p = pingRepository.measurePing(s, timeoutMs = 1200)
@@ -3192,6 +3332,7 @@ class MainActivity : AppCompatActivity() {
                                 val xhttpRes = xhttpDeferred?.await()
                                 val best = listOfNotNull(hy2Res, xhttpRes).minByOrNull { it.first }
                                 if (best != null) {
+                                    measuredNodePing = best.first
                                     "${best.first} ms (${best.second})"
                                 } else {
                                     getString(R.string.ping_timeout)
@@ -3199,7 +3340,6 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     } else {
-                        // Бесплатный режим: сканируем бесплатные серверы
                         val servers = vlessKeyRepository.getVlessServers(forceRefresh = true)
                         AppLogger.d("DataRefresh", "Получено конфигураций: ${servers.size}. Быстрый замер задержки...")
                         val measured = if (servers.isNotEmpty()) {
@@ -3208,6 +3348,9 @@ class MainActivity : AppCompatActivity() {
                             emptyList()
                         }
                         val best = if (measured.isNotEmpty()) pingRepository.selectBestServer(measured) else null
+                        if (best != null && best.pingMs in 1..9998) {
+                            measuredNodePing = best.pingMs.toInt()
+                        }
                         best?.let {
                             if (it.pingMs in 1..9998) "${it.pingMs} ms" else getString(R.string.ping_timeout)
                         } ?: getString(R.string.ping_timeout)
@@ -3215,6 +3358,11 @@ class MainActivity : AppCompatActivity() {
 
                     AppLogger.i("DataRefresh", "Обновление завершено. Результат: $statusText")
                     withContext(Dispatchers.Main) {
+                        if (measuredNodePing in 1..9998) {
+                            val targetId = if (paidNode != null && hasPaid) paidNode.id else SettingsRepository.PLAN_FREE
+                            nodePingsMs[targetId] = measuredNodePing
+                            updateServerCardPingBadgeOnly()
+                        }
                         showRefreshSuccess()
                         if (MirageVpnService.vpnState.value == VpnState.DISCONNECTED) {
                             lastMeasuredServerInfo = statusText
@@ -3270,6 +3418,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openSettings() {
+        activeScreen = SCREEN_SETTINGS
         if (settingsRepository.uiStyle == SettingsRepository.UI_STYLE_GLASS) {
             openGlassDetailedSettings()
             return
@@ -3279,7 +3428,7 @@ class MainActivity : AppCompatActivity() {
         AnimationHelper.fadeAndSlideOut(binding.viewMain, toX = -slideDist, durationMs = 210)
         AnimationHelper.fadeAndSlideIn(binding.viewSettings, fromX = slideDist, durationMs = 230)
         binding.hintCard.visibility = View.GONE
-        binding.musicBeatVisualizer.setForegroundActive(false)
+        syncMusicVisualizer()
         refreshPrivateDnsRow()
         refreshTunnelDnsRow()
     }
@@ -4250,6 +4399,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun closeSettings() {
+        activeScreen = SCREEN_MAIN
         if (settingsRepository.uiStyle == SettingsRepository.UI_STYLE_GLASS) {
             binding.viewSettings.animate().alpha(0f).setDuration(140L).withEndAction {
                 binding.viewSettings.visibility = View.GONE
@@ -4264,20 +4414,23 @@ class MainActivity : AppCompatActivity() {
         val plan = settingsRepository.selectedServerPlan
         val isPaid = settingsRepository.isPaidPlan(plan) && AppConfigRepository.node(plan) != null
         updateHintCardVisibility(isPaid = isPaid, animated = false)
-        updateActiveProtectionChips()
         syncMusicVisualizer()
     }
 
     private fun openAppearance() {
+        activeScreen = SCREEN_APPEARANCE
         val slideDist = 42f * resources.displayMetrics.density
         AnimationHelper.fadeAndSlideOut(binding.viewSettings, toX = -slideDist, durationMs = 210)
         AnimationHelper.fadeAndSlideIn(binding.viewAppearance, fromX = slideDist, durationMs = 230)
+        syncMusicVisualizer()
     }
 
     private fun closeAppearance() {
+        activeScreen = SCREEN_SETTINGS
         val slideDist = 42f * resources.displayMetrics.density
         AnimationHelper.fadeAndSlideOut(binding.viewAppearance, toX = slideDist, durationMs = 210)
         AnimationHelper.fadeAndSlideIn(binding.viewSettings, fromX = -slideDist, durationMs = 230)
+        syncMusicVisualizer()
     }
 
 
@@ -4341,7 +4494,7 @@ class MainActivity : AppCompatActivity() {
             AnimationHelper.bounceClick(shell.auBtnFree, minScale = 0.96f, durationMs = 140)
             setAuroraCountryMenu(false)
             if (settingsRepository.isPaidPlan()) {
-                binding.containerServerPlan.btnPlanFree.performClick()
+                selectFreePlan()
             }
         }
         shell.auBtnPaid.setOnClickListener {
@@ -10843,7 +10996,6 @@ class MainActivity : AppCompatActivity() {
         binding.rowMainQuickActions.ivTelegramIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#2AABEE"))
 
         updateConnectButtonAppearance()
-        updateActiveProtectionChips()
         syncMusicVisualizer()
 
         styleInjectedRows(isLightContext, titleTextColor, subtitleTextColor, customAction, sectionHeaderColor)
@@ -11315,61 +11467,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateActiveProtectionChips() {
-        val showRow = currentVpnState != VpnState.CONNECTED
-        val isLightCtx = currentIsLightContext()
-        val d = resources.displayMetrics.density
-
-        fun styleChip(view: TextView, enabled: Boolean, activeFg: Int, activeBg: Int, activeStroke: Int) {
-            if (enabled) {
-                view.visibility = View.VISIBLE
-                view.setTextColor(activeFg)
-                view.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 999f * d
-                    setColor(activeBg)
-                    setStroke((1f * d).toInt().coerceAtLeast(1), activeStroke)
-                }
-            } else {
-                view.visibility = View.GONE
-            }
-        }
-
-        val ruOn = settingsRepository.isDirectRuEnabled
-        val dnsOn = settingsRepository.selectedDnsId != com.naua_security_mirage.app.data.model.DnsServer.PLAIN_ID
-        val ksOn = settingsRepository.isKillSwitchEnabled
-        styleChip(
-            binding.rowActiveProtections.chipProtectRu,
-            ruOn,
-            if (isLightCtx) 0xFF047857.toInt() else 0xFF6EE7B7.toInt(),
-            if (isLightCtx) 0x1A10B981 else 0x1A10B981,
-            if (isLightCtx) 0x4A059669 else 0x4534D399
-        )
-        styleChip(
-            binding.rowActiveProtections.chipProtectDns,
-            dnsOn,
-            if (isLightCtx) 0xFF0369A1.toInt() else 0xFF7DD3FC.toInt(),
-            if (isLightCtx) 0x1A0284C7 else 0x1A38BDF8,
-            if (isLightCtx) 0x4A0284C7 else 0x4538BDF8
-        )
-        styleChip(
-            binding.rowActiveProtections.chipProtectKillSwitch,
-            ksOn,
-            if (isLightCtx) 0xFF334155.toInt() else 0xFFCBD5E1.toInt(),
-            if (isLightCtx) 0x140F172A else 0x1F334155,
-            if (isLightCtx) 0x3D64748B else 0x4594A3B8
-        )
-        binding.rowActiveProtections.root.visibility =
-            if (showRow && (ruOn || dnsOn || ksOn)) View.VISIBLE else View.GONE
-    }
-
     private fun syncMusicVisualizer() {
         val hasPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         val enabled = settingsRepository.isMusicReactiveEnabled && hasPerm
-        val mainVisible = binding.viewMain.visibility == View.VISIBLE &&
-            binding.viewSettings.visibility != View.VISIBLE &&
-            binding.viewAppearance.visibility != View.VISIBLE
+        val mainVisible = activeScreen == SCREEN_MAIN &&
+            settingsRepository.uiStyle != SettingsRepository.UI_STYLE_GLASS
         binding.musicBeatVisualizer.configure(
             enabled = enabled,
             isNewYear = isNewYearThemeActive(),
@@ -11528,6 +11631,9 @@ class MainActivity : AppCompatActivity() {
         private const val GLASS_TAB_SETTINGS = 1
         private const val GLASS_TAB_FAQ = 2
         private const val GLASS_TAB_VERSION = 3
+        private const val SCREEN_MAIN = 0
+        private const val SCREEN_SETTINGS = 1
+        private const val SCREEN_APPEARANCE = 2
         const val EXTRA_SHOW_UPDATE = "extra_show_update"
     const val EXTRA_SHOW_SUBSCRIPTION = "extra_show_subscription"
     const val EXTRA_SHOW_SETTINGS = "extra_show_settings"

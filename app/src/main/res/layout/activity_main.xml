@@ -199,11 +199,11 @@
                 android:src="@drawable/ic_gear" />
         </FrameLayout>
 
-        <!-- Music Beat Visualizer Ring Behind Connect Button (Idea 6) -->
+        <!-- Music Beat Visualizer Wave Behind Connect Button (Idea 6) -->
         <com.naua_security_mirage.app.ui.view.MusicBeatVisualizerView
             android:id="@+id/musicBeatVisualizer"
-            android:layout_width="276dp"
-            android:layout_height="276dp"
+            android:layout_width="264dp"
+            android:layout_height="264dp"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="@+id/btnConnect"
             app:layout_constraintEnd_toEndOf="@+id/btnConnect"
@@ -227,7 +227,7 @@
             android:id="@+id/btnConnect"
             android:layout_width="180dp"
             android:layout_height="180dp"
-            android:layout_marginTop="32dp"
+            android:layout_marginTop="54dp"
             android:background="?attr/mirageConnectBg"
             android:clickable="true"
             android:elevation="6dp"
@@ -257,7 +257,7 @@
             android:id="@+id/tvStatus"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="26dp"
+            android:layout_marginTop="30dp"
             android:text="@string/status_disconnected"
             android:textColor="@color/ink"
             android:textSize="18sp"
@@ -279,17 +279,6 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/tvStatus" />
 
-        <!-- Active Protection Status Chips (Idea 4 — shown when disconnected) -->
-        <include
-            android:id="@+id/rowActiveProtections"
-            layout="@layout/layout_protection_chips"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/tvStatusSub" />
-
         <!-- 4-Column Live Telemetry Strip (Idea 4 — shown when connected) -->
         <include
             android:id="@+id/containerSpeedLive"
@@ -302,7 +291,7 @@
             android:visibility="gone"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/rowActiveProtections"
+            app:layout_constraintTop_toBottomOf="@+id/tvStatusSub"
             app:layout_constraintWidth_max="540dp" />
 
         <!-- Unified Glass Card: Server + Protocol (Idea 3) -->
@@ -311,7 +300,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="22dp"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="18dp"
             android:layout_marginEnd="22dp"
             android:background="?attr/mirageCardBg"
             android:orientation="vertical"
@@ -320,7 +309,7 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/containerSpeedLive"
             app:layout_constraintWidth_max="540dp"
-            app:layout_goneMarginTop="14dp">
+            app:layout_goneMarginTop="18dp">
 
             <include
                 android:id="@+id/containerServerPlan"
