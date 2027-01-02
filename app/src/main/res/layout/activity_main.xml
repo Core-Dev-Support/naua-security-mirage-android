@@ -199,11 +199,11 @@
                 android:src="@drawable/ic_gear" />
         </FrameLayout>
 
-        <!-- Music Beat Visualizer Wave Behind Connect Button (Idea 6) -->
+        <!-- Music Beat Visualizer Wave Behind Connect Button (Trap Nation style) -->
         <com.naua_security_mirage.app.ui.view.MusicBeatVisualizerView
             android:id="@+id/musicBeatVisualizer"
-            android:layout_width="264dp"
-            android:layout_height="264dp"
+            android:layout_width="280dp"
+            android:layout_height="280dp"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="@+id/btnConnect"
             app:layout_constraintEnd_toEndOf="@+id/btnConnect"
@@ -227,7 +227,7 @@
             android:id="@+id/btnConnect"
             android:layout_width="180dp"
             android:layout_height="180dp"
-            android:layout_marginTop="54dp"
+            android:layout_marginTop="58dp"
             android:background="?attr/mirageConnectBg"
             android:clickable="true"
             android:elevation="6dp"

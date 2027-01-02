@@ -1,6 +1,7 @@
 package com.naua_security_mirage.app.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ServerDisplayInfoTest {
@@ -9,6 +10,7 @@ class ServerDisplayInfoTest {
     fun stripFlagEmojiRemovesLeadingFlagAndSpaces() {
         assertEquals("Финляндия", ServerDisplayInfo.stripFlagEmoji("🇫🇮 Финляндия"))
         assertEquals("Нидерланды", ServerDisplayInfo.stripFlagEmoji("🇳🇱Нидерланды"))
+        assertEquals("США", ServerDisplayInfo.stripFlagEmoji("🇺🇸 США"))
         assertEquals("Германия", ServerDisplayInfo.stripFlagEmoji("Германия"))
         assertEquals("Бесплатный", ServerDisplayInfo.stripFlagEmoji("🌐 Бесплатный"))
         assertEquals("", ServerDisplayInfo.stripFlagEmoji("   "))
@@ -21,6 +23,12 @@ class ServerDisplayInfoTest {
         assertEquals("DE", ServerDisplayInfo.countryCodeFor("premium_germany", "germany", "Германия"))
         assertEquals("TR", ServerDisplayInfo.countryCodeFor("premium_belarus", "turkey", "Турция"))
         assertEquals("PL", ServerDisplayInfo.countryCodeFor("custom_1", "pl", "Poland"))
+        assertEquals("US", ServerDisplayInfo.knownCountryCodeOrNull("🇺🇸 США"))
+        assertEquals("FR", ServerDisplayInfo.knownCountryCodeOrNull("🇫🇷 Франция"))
+        assertEquals("GB", ServerDisplayInfo.knownCountryCodeOrNull("🇬🇧 Великобритания"))
+        assertEquals("CH", ServerDisplayInfo.knownCountryCodeOrNull("🇨🇭 Швейцария"))
+        assertEquals("SE", ServerDisplayInfo.knownCountryCodeOrNull("🇸🇪 Швеция"))
+        assertNull(ServerDisplayInfo.knownCountryCodeOrNull("Mirage Server #1"))
     }
 
     @Test
@@ -29,6 +37,12 @@ class ServerDisplayInfoTest {
         assertEquals("nl", ServerDisplayInfo.regionKeyFor("nl"))
         assertEquals("de", ServerDisplayInfo.regionKeyFor("DE"))
         assertEquals("tr", ServerDisplayInfo.regionKeyFor("TR"))
-        assertEquals("default", ServerDisplayInfo.regionKeyFor("US"))
+        assertEquals("us", ServerDisplayInfo.regionKeyFor("US"))
+        assertEquals("fr", ServerDisplayInfo.regionKeyFor("FR"))
+        assertEquals("gb", ServerDisplayInfo.regionKeyFor("GB"))
+        assertEquals("pl", ServerDisplayInfo.regionKeyFor("PL"))
+        assertEquals("ch", ServerDisplayInfo.regionKeyFor("CH"))
+        assertEquals("se", ServerDisplayInfo.regionKeyFor("SE"))
+        assertEquals("default", ServerDisplayInfo.regionKeyFor("ZZ"))
     }
 }

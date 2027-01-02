@@ -19,7 +19,8 @@ data class FftFrameResult(
 
 /**
  * Stateful adaptive-gain FFT analyzer with silence gate and kick transient detection.
- * Produces smooth symmetric radial wave bands suitable for YouTube-style fluid visualizers.
+ * Produces a mirrored Trap Nation mountain spectrum where sub-bass/bass peak cleanly
+ * at 12 o'clock (index 0 / last) and taper symmetrically down both flanks to 6 o'clock.
  */
 class BeatSpectrumAnalyzer(
     val bandCount: Int = MusicBeatMath.DEFAULT_BAND_COUNT
@@ -55,15 +56,14 @@ class BeatSpectrumAnalyzer(
 
         val avgEnergy = energySum / maxUsableBin.coerceAtLeast(1)
         if (avgEnergy < SILENCE_AVG_THRESHOLD && maxMag < SILENCE_PEAK_THRESHOLD) {
-            // Gently relax rolling peak during silence so the next track pops right in.
             rollingPeak = (rollingPeak * 0.96f).coerceAtLeast(MIN_PEAK_FLOOR)
             rollingBassAvg *= 0.85f
             return FftFrameResult(out, bass = 0f, kick = 0f, isSilent = true)
         }
 
-        // Instant upward gain tracking, slow decay downward so quiet tracks remain expressive.
+        // Instant upward gain tracking, slow decay downward so quiet tracks stay lively.
         if (maxMag > rollingPeak) {
-            rollingPeak = rollingPeak * 0.35f + maxMag * 0.65f
+            rollingPeak = rollingPeak * 0.32f + maxMag * 0.68f
         } else {
             rollingPeak = (rollingPeak * PEAK_DECAY).coerceAtLeast(MIN_PEAK_FLOOR)
         }
@@ -77,12 +77,12 @@ class BeatSpectrumAnalyzer(
             bassSum += mags[k]
             if (mags[k] > bassPeak) bassPeak = mags[k]
         }
-        val bassRaw = (bassSum / bassEnd.coerceAtLeast(1)) * 0.65f + bassPeak * 0.35f
-        val bass = normalizeGain(bassRaw, gainScale * 0.88f, gamma = 0.72f)
-        val kick = ((bass - rollingBassAvg) * 2.4f).coerceIn(0f, 1f)
-        rollingBassAvg = rollingBassAvg * 0.82f + bass * 0.18f
+        val bassRaw = (bassSum / bassEnd.coerceAtLeast(1)) * 0.62f + bassPeak * 0.38f
+        val bass = normalizeGain(bassRaw, gainScale * 0.84f, gamma = 0.70f)
+        val kick = ((bass - rollingBassAvg) * 2.6f).coerceIn(0f, 1f)
+        rollingBassAvg = rollingBassAvg * 0.80f + bass * 0.20f
 
-        // Compute half-spectrum logarithmically, then mirror symmetrically for a balanced circular wave.
+        // Logarithmic half-spectrum from bass (index 0 = top / 12 o'clock) to highs (mid = 6 o'clock)
         val half = safeBands / 2
         val halfBands = FloatArray(half)
         val minLog = ln(1.0)
@@ -90,8 +90,8 @@ class BeatSpectrumAnalyzer(
         for (i in 0 until half) {
             val t0 = i.toDouble() / half
             val t1 = (i + 1).toDouble() / half
-            val b0 = kotlin.math.exp(minLog + (maxLog - minLog) * t0).toInt().coerceIn(1, maxUsableBin)
-            val b1 = kotlin.math.exp(minLog + (maxLog - minLog) * t1).toInt().coerceIn(b0, maxUsableBin)
+            val b0 = exp(minLog + (maxLog - minLog) * t0).toInt().coerceIn(1, maxUsableBin)
+            val b1 = exp(minLog + (maxLog - minLog) * t1).toInt().coerceIn(b0, maxUsableBin)
             var peak = 0f
             var sum = 0f
             var count = 0
@@ -101,24 +101,27 @@ class BeatSpectrumAnalyzer(
                 sum += m
                 count++
             }
-            val blended = if (count > 0) peak * 0.68f + (sum / count) * 0.32f else 0f
-            // Boost mids/highs slightly so the whole circle flows energetically.
-            val tilt = 1f + (i.toFloat() / half) * 0.72f
-            halfBands[i] = normalizeGain(blended * tilt, gainScale, gamma = 0.72f)
+            val blended = if (count > 0) peak * 0.70f + (sum / count) * 0.30f else 0f
+            val normPos = i.toFloat() / half.coerceAtLeast(1)
+            // Classic Trap Nation mountain profile: stronger bass crest at top, gently tapering highs.
+            val profile = (1.12f - normPos * 0.34f).coerceIn(0.70f, 1.15f)
+            val hiLift = 1f + normPos * 0.42f
+            halfBands[i] = normalizeGain(blended * hiLift, gainScale, gamma = 0.72f) * profile
         }
 
+        // Mirror symmetrically left & right down the circle
         for (i in 0 until safeBands) {
             val dist = if (i < half) i else (safeBands - 1 - i)
-            out[i] = halfBands[dist.coerceIn(0, half - 1)]
+            out[i] = halfBands[dist.coerceIn(0, half - 1)].coerceIn(0f, 1f)
         }
 
-        // 3-point circular spatial smoothing for fluid YouTube-style wave contours.
+        // 3-point circular spatial smoothing for silky Trap Nation crests
         val smoothed = FloatArray(safeBands)
         for (i in 0 until safeBands) {
             val prev = out[(i - 1 + safeBands) % safeBands]
             val cur = out[i]
             val next = out[(i + 1) % safeBands]
-            smoothed[i] = (prev * 0.2f + cur * 0.6f + next * 0.2f).coerceIn(0f, 1f)
+            smoothed[i] = (prev * 0.22f + cur * 0.56f + next * 0.22f).coerceIn(0f, 1f)
         }
 
         return FftFrameResult(
@@ -136,7 +139,7 @@ class BeatSpectrumAnalyzer(
     }
 
     companion object {
-        const val MIN_PEAK_FLOOR = 16f
+        const val MIN_PEAK_FLOOR = 14f
         const val PEAK_DECAY = 0.985f
         const val SILENCE_AVG_THRESHOLD = 2.2f
         const val SILENCE_PEAK_THRESHOLD = 6.5f
@@ -183,8 +186,8 @@ object MusicBeatMath {
         for (i in 0 until safeBands) {
             val t0 = i.toDouble() / safeBands
             val t1 = (i + 1).toDouble() / safeBands
-            val b0 = kotlin.math.exp(minLog + (maxLog - minLog) * t0).toInt().coerceIn(1, maxBin)
-            val b1 = kotlin.math.exp(minLog + (maxLog - minLog) * t1).toInt().coerceIn(b0, maxBin)
+            val b0 = exp(minLog + (maxLog - minLog) * t0).toInt().coerceIn(1, maxBin)
+            val b1 = exp(minLog + (maxLog - minLog) * t1).toInt().coerceIn(b0, maxBin)
             var peak = 0f
             for (k in b0..b1) {
                 if (mags[k] > peak) peak = mags[k]
@@ -214,7 +217,7 @@ object MusicBeatMath {
     }
 
     /**
-     * Snappy upward attack on beats and silky downward decay for smooth YouTube-like wave motion.
+     * Snappy upward attack on beats and silky downward decay for smooth Trap Nation wave motion.
      */
     fun smoothAsymmetric(
         current: FloatArray,
@@ -247,11 +250,11 @@ object MusicBeatMath {
             val norm = dist.toFloat() / half
             val wave = (sin(norm * Math.PI.toFloat() * 3f + timeSec * 4.4f) * 0.5f + 0.5f)
             val shimmer = (sin(norm * Math.PI.toFloat() * 6f - timeSec * 6.2f) * 0.5f + 0.5f)
-            val bassWeight = (1f - norm * 0.55f).coerceIn(0.35f, 1f)
-            bands[i] = (0.08f + kick * 0.58f * bassWeight * (0.45f + wave * 0.55f) + shimmer * 0.18f)
+            val bassWeight = (1.05f - norm * 0.45f).coerceIn(0.42f, 1.05f)
+            bands[i] = (0.08f + kick * 0.62f * bassWeight * (0.45f + wave * 0.55f) + shimmer * 0.18f)
                 .coerceIn(0f, 1f)
         }
-        return bands to (kick * 0.78f).coerceIn(0f, 1f)
+        return bands to (kick * 0.80f).coerceIn(0f, 1f)
     }
 
     private fun normalizeMagnitude(value: Float, scale: Float): Float {

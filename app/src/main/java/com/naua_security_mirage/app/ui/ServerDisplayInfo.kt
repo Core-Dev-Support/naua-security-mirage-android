@@ -3,8 +3,8 @@ package com.naua_security_mirage.app.ui
 import java.util.Locale
 
 /**
- * Pure JVM helper for normalizing paid server names, country codes, and region keys
- * displayed inside the unified server card and server picker sheet.
+ * Pure JVM helper for normalizing paid and free server names, country codes,
+ * and region keys displayed inside the unified server card and server picker sheet.
  */
 object ServerDisplayInfo {
 
@@ -36,38 +36,54 @@ object ServerDisplayInfo {
     }
 
     /**
-     * Returns a compact 2-letter uppercase country code for a paid node.
+     * Detects a known 2-letter uppercase country code from a free or paid server label.
+     * Returns null for generic names like "Mirage Server #1" so the UI shows a globe icon.
      */
-    fun countryCodeFor(nodeId: String, flag: String, label: String): String {
+    fun knownCountryCodeOrNull(rawLabel: String, nodeId: String = "", flag: String = ""): String? {
         val idLower = nodeId.lowercase(Locale.ROOT)
         val flagLower = flag.lowercase(Locale.ROOT)
-        val labelLower = label.lowercase(Locale.ROOT)
+        val labelLower = rawLabel.lowercase(Locale.ROOT)
         val combined = "$idLower $flagLower $labelLower"
 
         return when {
-            combined.contains("finland") || combined.contains("финлянд") || flagLower == "fi" || idLower.contains("_fi") -> "FI"
+            combined.contains("finland") || combined.contains("финлянд") || combined.contains("helsinki") ||
+                flagLower == "fi" || idLower.contains("_fi") || rawLabel.contains("🇫🇮") -> "FI"
             combined.contains("netherland") || combined.contains("holland") || combined.contains("нидерланд") ||
-                combined.contains("голланди") || combined.contains("france") || combined.contains("франц") ||
-                flagLower == "nl" || idLower.contains("_nl") -> "NL"
-            combined.contains("germany") || combined.contains("германи") || combined.contains("de4") ||
-                flagLower == "de" || idLower.contains("_de") -> "DE"
-            combined.contains("turkey") || combined.contains("турци") || combined.contains("belarus") ||
-                combined.contains("беларус") || flagLower == "tr" || idLower.contains("_tr") -> "TR"
-            combined.contains("poland") || combined.contains("польш") || flagLower == "pl" -> "PL"
-            combined.contains("sweden") || combined.contains("швеци") || flagLower == "se" -> "SE"
-            combined.contains("switzer") || combined.contains("швейцар") || flagLower == "ch" -> "CH"
-            combined.contains("usa") || combined.contains("united states") || combined.contains("сша") || flagLower == "us" -> "US"
-            combined.contains("uk") || combined.contains("britain") || combined.contains("великобритан") || flagLower == "gb" -> "GB"
-            else -> {
-                val cleanFlag = flag.trim().uppercase(Locale.ROOT)
-                if (cleanFlag.length == 2 && cleanFlag.all { it in 'A'..'Z' }) {
-                    cleanFlag
-                } else {
-                    val ascii = stripFlagEmoji(label).filter { it in 'A'..'Z' || it in 'a'..'z' }.uppercase(Locale.ROOT)
-                    if (ascii.length >= 2) ascii.take(2) else "VP"
-                }
-            }
+                combined.contains("голланди") || combined.contains("amster") || combined.contains("france") ||
+                combined.contains("франц") && nodeId.contains("france", ignoreCase = true) ||
+                flagLower == "nl" || idLower.contains("_nl") || rawLabel.contains("🇳🇱") -> "NL"
+            combined.contains("germany") || combined.contains("германи") || combined.contains("frankfurt") ||
+                combined.contains("de4") || flagLower == "de" || idLower.contains("_de") || rawLabel.contains("🇩🇪") -> "DE"
+            combined.contains("turkey") || combined.contains("турци") || combined.contains("istanbul") ||
+                combined.contains("belarus") || combined.contains("беларус") ||
+                flagLower == "tr" || idLower.contains("_tr") || rawLabel.contains("🇹🇷") -> "TR"
+            combined.contains("france") || combined.contains("франци") || combined.contains("paris") ||
+                flagLower == "fr" || rawLabel.contains("🇫🇷") -> "FR"
+            combined.contains("poland") || combined.contains("польш") || combined.contains("warsaw") ||
+                flagLower == "pl" || rawLabel.contains("🇵🇱") -> "PL"
+            combined.contains("sweden") || combined.contains("швеци") || combined.contains("stockholm") ||
+                flagLower == "se" || rawLabel.contains("🇸🇪") -> "SE"
+            combined.contains("switzer") || combined.contains("швейцар") || combined.contains("zurich") ||
+                flagLower == "ch" || rawLabel.contains("🇨🇭") -> "CH"
+            combined.contains("usa") || combined.contains("united states") || combined.contains("сша") ||
+                combined.contains("america") || flagLower == "us" || rawLabel.contains("🇺🇸") -> "US"
+            combined.contains("britain") || combined.contains("великобрит") || combined.contains("london") ||
+                combined.contains("united kingdom") || flagLower == "gb" || flagLower == "uk" || rawLabel.contains("🇬🇧") -> "GB"
+            else -> null
         }
+    }
+
+    /**
+     * Returns a compact 2-letter uppercase country code for a paid node.
+     */
+    fun countryCodeFor(nodeId: String, flag: String, label: String): String {
+        knownCountryCodeOrNull(label, nodeId, flag)?.let { return it }
+        val cleanFlag = flag.trim().uppercase(Locale.ROOT)
+        if (cleanFlag.length == 2 && cleanFlag.all { it in 'A'..'Z' }) {
+            return cleanFlag
+        }
+        val ascii = stripFlagEmoji(label).filter { it in 'A'..'Z' || it in 'a'..'z' }.uppercase(Locale.ROOT)
+        return if (ascii.length >= 2) ascii.take(2) else "VP"
     }
 
     /**
@@ -79,6 +95,12 @@ object ServerDisplayInfo {
         "DE" -> "de"
         "TR" -> "tr"
         "BY" -> "by"
+        "US" -> "us"
+        "FR" -> "fr"
+        "GB" -> "gb"
+        "PL" -> "pl"
+        "CH" -> "ch"
+        "SE" -> "se"
         else -> "default"
     }
 }

@@ -296,6 +296,12 @@ class MainActivity : AppCompatActivity() {
             applyAdaptiveSizes()
             AnimationHelper.attachPressAnimations(binding.root)
         }
+        binding.musicBeatVisualizer.onBeatScale = { scale ->
+            if (currentVpnState != VpnState.CONNECTING) {
+                binding.btnConnect.scaleX = scale
+                binding.btnConnect.scaleY = scale
+            }
+        }
         AppUpdateManager.addUpdateListener { hasUpdate, info ->
             runOnUiThread {
                 binding.containerUpdateBadge.visibility = if (hasUpdate) View.VISIBLE else View.GONE
@@ -503,7 +509,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnConnect.updateSize(button)
         binding.connectGlowRing.updateSize((button * GLOW_RATIO).toInt())
-        binding.musicBeatVisualizer.updateSize((button * 1.46f).toInt())
+        binding.musicBeatVisualizer.updateSize((button * 1.54f).toInt())
         binding.musicBeatVisualizer.setInnerButtonDiameterPx(button.toFloat())
     }
 
@@ -558,6 +564,10 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         isActivityResumed = false
         binding.musicBeatVisualizer.setForegroundActive(false)
+        if (currentVpnState != VpnState.CONNECTING) {
+            binding.btnConnect.scaleX = 1f
+            binding.btnConnect.scaleY = 1f
+        }
         newYearBackdrop.setAnimationsPaused(true)
         newYearSnowOverlay.setAnimationsPaused(true)
         glassSyncHandler.removeCallbacks(glassSyncRunnable)
@@ -955,13 +965,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun serverRegionLabel(code: String): String = when (ServerDisplayInfo.regionKeyFor(code)) {
+    private fun serverRegionLabel(code: String, isFree: Boolean = false): String = when (ServerDisplayInfo.regionKeyFor(code)) {
         "fi" -> getString(R.string.server_region_fi)
         "nl" -> getString(R.string.server_region_nl)
         "de" -> getString(R.string.server_region_de)
         "tr" -> getString(R.string.server_region_tr)
         "by" -> getString(R.string.server_region_by)
-        else -> getString(R.string.server_region_vip_default)
+        "us" -> getString(R.string.server_region_us)
+        "fr" -> getString(R.string.server_region_fr)
+        "gb" -> getString(R.string.server_region_gb)
+        "pl" -> getString(R.string.server_region_pl)
+        "ch" -> getString(R.string.server_region_ch)
+        "se" -> getString(R.string.server_region_se)
+        else -> if (isFree) getString(R.string.server_free_node_sub) else getString(R.string.server_region_vip_default)
     }
 
     private fun pingColorFor(pingMs: Int, isLight: Boolean): Int = when {
@@ -1284,67 +1300,146 @@ class MainActivity : AppCompatActivity() {
 
         fun fillFreeSublist(servers: List<VlessServer>) {
             freeSublist.removeAllViews()
-            val preferredKey = settingsRepository.preferredFreeNodeKey
-            val entries = mutableListOf<Triple<String?, String, Int?>>()
-            entries.add(Triple(null, getString(R.string.free_server_auto), null))
-            val tagCounts = servers.groupingBy { it.tag }.eachCount()
-            val tagSeen = mutableMapOf<String, Int>()
-            servers.forEachIndexed { idx, srv ->
-                val base = srv.tag.ifBlank { getString(R.string.free_server_node_format, idx + 1) }
-                val seen = (tagSeen[base] ?: 0) + 1
-                tagSeen[base] = seen
-                val display = if ((tagCounts[srv.tag] ?: 1) > 1) "$base #$seen" else base
-                val ping = srv.pingMs.takeIf { it in 1..9998 }?.toInt()
-                entries.add(Triple(freeNodeKeyOf(srv), display, ping))
+            freeSublist.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 18f * d
+                setColor(if (isLightCtx) 0x0A0F172A else 0x1A0B1526)
+                setStroke((1f * d).toInt().coerceAtLeast(1), if (isLightCtx) 0x1F0F172A else 0x2694B3D6)
             }
-            for ((key, label, ping) in entries) {
-                val sel = if (key == null) preferredKey.isNullOrBlank() else key == preferredKey
-                val item = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    isClickable = true
-                    isFocusable = true
-                    setPadding((12f * d).toInt(), (9f * d).toInt(), (12f * d).toInt(), (9f * d).toInt())
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = 12f * d
-                        setColor(if (sel) ColorUtils.setAlphaComponent(accent, 28) else Color.TRANSPARENT)
-                    }
-                    setOnClickListener {
+            freeSublist.addView(TextView(this).apply {
+                text = getString(R.string.server_free_section_label)
+                setTextColor(subtitleColor)
+                textSize = 11.5f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding((4f * d).toInt(), (2f * d).toInt(), (4f * d).toInt(), (8f * d).toInt())
+            })
+
+            val preferredKey = settingsRepository.preferredFreeNodeKey
+            val bestFreePing = servers.mapNotNull { it.pingMs.takeIf { ms -> ms in 1..9998 }?.toInt() }.minOrNull()
+                ?: nodePingsMs[SettingsRepository.PLAN_FREE]
+
+            fun addFreeCardRow(
+                key: String?,
+                code: String?,
+                title: String,
+                subtitle: String,
+                pingMs: Int?,
+                selected: Boolean
+            ) {
+                val row = layoutInflater.inflate(R.layout.row_server_picker, freeSublist, false)
+                styleRowCard(row, selected)
+
+                val badgeBox = row.findViewById<FrameLayout>(R.id.containerRowBadge)
+                val tvCode = row.findViewById<TextView>(R.id.tvRowServerCode)
+                val ivGlobe = row.findViewById<ImageView>(R.id.ivRowServerGlobe)
+                val useGlobe = code == null
+                styleBadgeBox(badgeBox, useGlobe)
+                if (useGlobe) {
+                    tvCode.visibility = View.GONE
+                    ivGlobe.visibility = View.VISIBLE
+                    ivGlobe.imageTintList = ColorStateList.valueOf(if (isLightCtx) 0xFF0284C7.toInt() else 0xFF38BDF8.toInt())
+                } else {
+                    ivGlobe.visibility = View.GONE
+                    tvCode.visibility = View.VISIBLE
+                    tvCode.text = code
+                    tvCode.setTextColor(titleColor)
+                }
+
+                row.findViewById<TextView>(R.id.tvRowServerName).apply {
+                    text = title
+                    setTextColor(titleColor)
+                }
+                row.findViewById<TextView>(R.id.tvRowServerRegion).apply {
+                    text = subtitle
+                    setTextColor(subtitleColor)
+                }
+                row.findViewById<TextView>(R.id.tvRowServerPing).apply {
+                    val pVal = pingMs ?: -1
+                    text = formatPingText(pingMs)
+                    setTextColor(pingColorFor(pVal, isLightCtx))
+                }
+
+                row.setOnClickListener {
+                    AnimationHelper.bounceClick(row, minScale = 0.98f, durationMs = 130) {
                         settingsRepository.preferredFreeNodeKey = key
                         settingsRepository.selectedServerPlan = SettingsRepository.PLAN_FREE
                         dialog.dismiss()
-                        applyFreeNodeChoice(label)
+                        applyFreeNodeChoice(title)
                         handleServerPlanChanged()
                     }
                 }
-                item.addView(TextView(this).apply {
-                    text = label
-                    setTextColor(if (sel) accent else titleColor)
-                    textSize = 13f
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                })
-                if (ping != null) {
-                    item.addView(TextView(this).apply {
-                        text = getString(R.string.server_ping_ms, ping)
-                        setTextColor(pingColorFor(ping, isLightCtx))
-                        textSize = 12f
-                        setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    })
+                freeSublist.addView(row)
+            }
+
+            addFreeCardRow(
+                key = null,
+                code = null,
+                title = getString(R.string.server_free_subtitle_auto),
+                subtitle = getString(R.string.server_free_auto_sub),
+                pingMs = bestFreePing,
+                selected = preferredKey.isNullOrBlank()
+            )
+
+            val tagCounts = servers.groupingBy { ServerDisplayInfo.stripFlagEmoji(it.tag) }.eachCount()
+            val tagSeen = mutableMapOf<String, Int>()
+            servers.forEachIndexed { idx, srv ->
+                val rawTag = srv.tag.ifBlank { getString(R.string.free_server_node_format, idx + 1) }
+                val cleanName = ServerDisplayInfo.stripFlagEmoji(rawTag)
+                val seen = (tagSeen[cleanName] ?: 0) + 1
+                tagSeen[cleanName] = seen
+                val displayTitle = if ((tagCounts[cleanName] ?: 1) > 1) "$cleanName #$seen" else cleanName
+                val code = ServerDisplayInfo.knownCountryCodeOrNull(rawTag)
+                val region = if (code != null) serverRegionLabel(code, isFree = true) else getString(R.string.server_free_node_sub)
+                val ping = srv.pingMs.takeIf { it in 1..9998 }?.toInt()
+                val key = freeNodeKeyOf(srv)
+                addFreeCardRow(
+                    key = key,
+                    code = code,
+                    title = displayTitle,
+                    subtitle = region,
+                    pingMs = ping,
+                    selected = key == preferredKey
+                )
+            }
+        }
+
+        fun styleFreeTogglePill(expanded: Boolean) {
+            btnToggleFree?.apply {
+                text = getString(R.string.server_free_choose_node) + if (expanded) " ▴" else " ▾"
+                setTextColor(if (expanded) accent else titleColor)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 999f * d
+                    setColor(
+                        when {
+                            expanded && isNewYear -> 0x26D99F3F
+                            expanded -> ColorUtils.setAlphaComponent(accent, 26)
+                            isLightCtx -> 0x120F172A
+                            else -> 0x1F1E293B
+                        }
+                    )
+                    setStroke(
+                        (1f * d).toInt().coerceAtLeast(1),
+                        when {
+                            expanded && isNewYear -> 0x80F2CA6B.toInt()
+                            expanded -> ColorUtils.setAlphaComponent(accent, 110)
+                            isLightCtx -> 0x260F172A
+                            else -> 0x2E94B3D6
+                        }
+                    )
                 }
-                freeSublist.addView(item)
             }
         }
 
         fillFreeSublist(freePickerSnapshot)
+        val startExpanded = activePlanId == SettingsRepository.PLAN_FREE
+        freeSublist.visibility = if (startExpanded) View.VISIBLE else View.GONE
+        styleFreeTogglePill(startExpanded)
         btnToggleFree?.setOnClickListener {
             val expand = freeSublist.visibility != View.VISIBLE
             freeSublist.visibility = if (expand) View.VISIBLE else View.GONE
-            btnToggleFree.text = getString(R.string.server_free_choose_node) + if (expand) " ▴" else " ▾"
+            styleFreeTogglePill(expand)
         }
-        btnToggleFree?.text = "${getString(R.string.server_free_choose_node)} ▾"
 
         serverPickerDialog = dialog
         dialog.show()
@@ -1543,17 +1638,29 @@ class MainActivity : AppCompatActivity() {
                 })
             }
         } else {
-            val chosenFreeTag = if (!settingsRepository.preferredFreeNodeKey.isNullOrBlank()) {
+            val chosenFreeServer = if (!settingsRepository.preferredFreeNodeKey.isNullOrBlank()) {
                 freePickerSnapshot.firstOrNull { freeNodeKeyOf(it) == settingsRepository.preferredFreeNodeKey }
-                    ?.tag?.takeIf { it.isNotBlank() }
             } else null
-            binding.containerServerPlan.tvServerCode.visibility = View.GONE
-            binding.containerServerPlan.ivServerGlobe.visibility = View.VISIBLE
-            binding.containerServerPlan.ivServerGlobe.imageTintList =
-                ColorStateList.valueOf(if (isLightNow) 0xFF0284C7.toInt() else 0xFF38BDF8.toInt())
+            val chosenFreeTag = chosenFreeServer?.tag?.takeIf { it.isNotBlank() }
+            val chosenFreeCode = chosenFreeTag?.let { ServerDisplayInfo.knownCountryCodeOrNull(it) }
+            val chosenFreeName = chosenFreeTag?.let { ServerDisplayInfo.stripFlagEmoji(it) }
+            if (chosenFreeCode != null) {
+                binding.containerServerPlan.tvServerCode.visibility = View.VISIBLE
+                binding.containerServerPlan.ivServerGlobe.visibility = View.GONE
+                binding.containerServerPlan.tvServerCode.text = chosenFreeCode
+                binding.containerServerPlan.tvServerCode.setTextColor(titleColor)
+            } else {
+                binding.containerServerPlan.tvServerCode.visibility = View.GONE
+                binding.containerServerPlan.ivServerGlobe.visibility = View.VISIBLE
+                binding.containerServerPlan.ivServerGlobe.imageTintList =
+                    ColorStateList.valueOf(if (isLightNow) 0xFF0284C7.toInt() else 0xFF38BDF8.toInt())
+            }
+            chosenFreeServer?.pingMs?.takeIf { it in 1..9998 }?.toInt()?.let {
+                nodePingsMs[SettingsRepository.PLAN_FREE] = it
+            }
             binding.containerServerPlan.tvServerTitle.text = getString(R.string.server_free_title)
             binding.containerServerPlan.tvServerSubtitle.text =
-                chosenFreeTag ?: getString(R.string.server_free_subtitle_auto)
+                chosenFreeName ?: getString(R.string.server_free_subtitle_auto)
 
             binding.containerServerPlan.tvServerTierBadge.text = getString(R.string.server_tier_free)
             binding.containerServerPlan.tvServerTierBadge.setTextColor(
@@ -3428,6 +3535,10 @@ class MainActivity : AppCompatActivity() {
         AnimationHelper.fadeAndSlideOut(binding.viewMain, toX = -slideDist, durationMs = 210)
         AnimationHelper.fadeAndSlideIn(binding.viewSettings, fromX = slideDist, durationMs = 230)
         binding.hintCard.visibility = View.GONE
+        if (currentVpnState != VpnState.CONNECTING) {
+            binding.btnConnect.scaleX = 1f
+            binding.btnConnect.scaleY = 1f
+        }
         syncMusicVisualizer()
         refreshPrivateDnsRow()
         refreshTunnelDnsRow()
@@ -6820,28 +6931,28 @@ class MainActivity : AppCompatActivity() {
             active = musicOn
         )
         binding.cardMusicReactive.switchMusicReactive.resetColors(isNewYear = isNewYearThemeActive())
-        val toggleMusicBeat: () -> Unit = {
-            val wantOn = !binding.cardMusicReactive.switchMusicReactive.isChecked
+        binding.cardMusicReactive.switchMusicReactive.setOnClickListener(null)
+        binding.cardMusicReactive.switchMusicReactive.setOnCheckedChangeListener { _, wantOn ->
             if (wantOn) {
                 val hasPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
                     PackageManager.PERMISSION_GRANTED
                 if (hasPerm) {
                     settingsRepository.isMusicReactiveEnabled = true
-                    binding.cardMusicReactive.switchMusicReactive.setChecked(true, animate = true)
                     updateToggleIconTile(binding.cardMusicReactive.ivMusicReactiveIcon, SettingsIconCategory.ANIMATIONS, active = true)
                     syncMusicVisualizer()
                 } else {
+                    binding.cardMusicReactive.switchMusicReactive.setChecked(false, animate = false)
                     recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
             } else {
                 settingsRepository.isMusicReactiveEnabled = false
-                binding.cardMusicReactive.switchMusicReactive.setChecked(false, animate = true)
                 updateToggleIconTile(binding.cardMusicReactive.ivMusicReactiveIcon, SettingsIconCategory.ANIMATIONS, active = false)
                 syncMusicVisualizer()
             }
         }
-        binding.cardMusicReactive.rowMusicReactive.setOnClickListener { toggleMusicBeat() }
-        binding.cardMusicReactive.switchMusicReactive.setOnClickListener { toggleMusicBeat() }
+        binding.cardMusicReactive.rowMusicReactive.setOnClickListener {
+            binding.cardMusicReactive.switchMusicReactive.toggle()
+        }
 
         val defaultBg = if (isLightPreset) 0xFFF8F9FA.toInt() else 0xFF0A0B10.toInt()
         setupColorRow(getString(R.string.color_row_bg), binding.containerBgColors, BG_COLORS, settingsRepository.customBgColor, defaultBg) { color ->

@@ -643,7 +643,16 @@
   <string name="server_region_de">Europe · Frankfurt</string>
   <string name="server_region_tr">Europe · Istanbul</string>
   <string name="server_region_by">Europe · Minsk</string>
+  <string name="server_region_us">North America · USA</string>
+  <string name="server_region_fr">Europe · Paris</string>
+  <string name="server_region_gb">Europe · London</string>
+  <string name="server_region_pl">Europe · Warsaw</string>
+  <string name="server_region_ch">Europe · Zurich</string>
+  <string name="server_region_se">Europe · Stockholm</string>
   <string name="server_region_vip_default">VIP · High speed</string>
+  <string name="server_free_node_sub">Free server</string>
+  <string name="server_free_auto_sub">Fastest free node</string>
+  <string name="server_free_section_label">Free countries</string>
   <string name="tunnel_dns_remove">Remove</string>
   <string name="tunnel_dns_removed">Your DNS was removed</string>
   <string name="dock_home">Home</string>
