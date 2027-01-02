@@ -161,6 +161,10 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean(KEY_ANIMATIONS, true)
         set(value) = prefs.edit().putBoolean(KEY_ANIMATIONS, value).apply()
 
+    var isMusicReactiveEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MUSIC_REACTIVE, false)
+        set(value) = prefs.edit().putBoolean(KEY_MUSIC_REACTIVE, value).apply()
+
     var isPaymentNotificationEnabled: Boolean
         get() = prefs.getBoolean(KEY_PAYMENT_NOTIFICATION, true)
         set(value) = prefs.edit().putBoolean(KEY_PAYMENT_NOTIFICATION, value).apply()
@@ -449,6 +453,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_HIDDEN_SECTIONS = "key_hidden_sections"
         private const val KEY_SECTION_ORDER = "key_section_order"
         private const val KEY_ANIMATIONS = "key_animations_enabled"
+        private const val KEY_MUSIC_REACTIVE = "key_music_reactive_enabled"
         private const val KEY_PAYMENT_NOTIFICATION = "key_payment_notification"
         private const val KEY_VPN_CONSENT = "key_vpn_consent_accepted"
         private const val KEY_APP_LANGUAGE = "key_app_language"

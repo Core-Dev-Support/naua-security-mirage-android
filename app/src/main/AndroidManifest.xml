@@ -15,6 +15,10 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <!-- Optional: requested ONLY when the user turns on Music Beat Reaction
+         to read FFT rhythm bins via Android Visualizer. No audio is recorded. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <!-- The app ships no advertising SDK. Firebase and the adservices chain pull these in
          transitively; nothing in the app reads them, so they are removed from the manifest.

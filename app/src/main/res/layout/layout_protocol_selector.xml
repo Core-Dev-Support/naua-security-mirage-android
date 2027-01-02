@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="wrap_content"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_horizontal"
     android:orientation="vertical">
 
-    <!-- Header with Title -->
+    <!-- Compact Header Title (hidden inside unified glass card for cleaner look) -->
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="5dp"
+        android:layout_marginBottom="4dp"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:visibility="gone">
 
         <TextView
             android:id="@+id/tvProtocolTitle"
@@ -19,14 +20,14 @@
             android:layout_height="wrap_content"
             android:text="@string/protocol_selector_title"
             android:textColor="@color/ink_soft"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Pill Container -->
+    <!-- Equal-width Segmented Pill Container -->
     <LinearLayout
         android:id="@+id/containerProtocolPills"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="?attr/miragePillBg"
         android:gravity="center_vertical"
@@ -35,55 +36,61 @@
 
         <TextView
             android:id="@+id/btnProtoAuto"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:background="@drawable/bg_pill_active"
             android:clickable="true"
             android:focusable="true"
+            android:gravity="center"
             android:maxLines="1"
-            android:paddingStart="11dp"
-            android:paddingTop="5dp"
-            android:paddingEnd="11dp"
-            android:paddingBottom="5dp"
+            android:paddingStart="6dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="8dp"
             android:text="@string/protocol_auto"
             android:textColor="#FFFFFF"
-            android:textSize="11.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnProtoHysteria"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="3dp"
+            android:layout_weight="1"
             android:background="@android:color/transparent"
             android:clickable="true"
             android:focusable="true"
+            android:gravity="center"
             android:maxLines="1"
-            android:paddingStart="11dp"
-            android:paddingTop="5dp"
-            android:paddingEnd="11dp"
-            android:paddingBottom="5dp"
+            android:paddingStart="6dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="8dp"
             android:text="@string/protocol_hysteria2"
             android:textColor="@color/ink_soft"
-            android:textSize="11.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnProtoXhttp"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="3dp"
+            android:layout_weight="1"
             android:background="@android:color/transparent"
             android:clickable="true"
             android:focusable="true"
+            android:gravity="center"
             android:maxLines="1"
-            android:paddingStart="11dp"
-            android:paddingTop="5dp"
-            android:paddingEnd="11dp"
-            android:paddingBottom="5dp"
+            android:paddingStart="6dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="8dp"
             android:text="@string/protocol_xhttp"
             android:textColor="@color/ink_soft"
-            android:textSize="11.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

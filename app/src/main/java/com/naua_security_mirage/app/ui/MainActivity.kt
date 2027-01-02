@@ -125,6 +125,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var newYearSnowOverlay: com.naua_security_mirage.app.ui.view.NewYearSnowOverlayView
     private val snowOverlayLocation = IntArray(2)
     private var cachedHasWallpaper: Boolean = false
+    private var isActivityResumed: Boolean = false
     private lateinit var settingsRepository: SettingsRepository
     private var uiStyleRow: LinearLayout? = null
     private var uiStyleSwitch: MirageSwitch? = null
@@ -180,6 +181,31 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { _ ->
 
+    }
+
+    private val recordAudioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            settingsRepository.isMusicReactiveEnabled = true
+            binding.switchMusicReactive.setChecked(true, animate = true)
+            updateToggleIconTile(
+                binding.ivMusicReactiveIcon,
+                SettingsIconCategory.ANIMATIONS,
+                active = true
+            )
+            syncMusicVisualizer()
+        } else {
+            settingsRepository.isMusicReactiveEnabled = false
+            binding.switchMusicReactive.setChecked(false, animate = true)
+            updateToggleIconTile(
+                binding.ivMusicReactiveIcon,
+                SettingsIconCategory.ANIMATIONS,
+                active = false
+            )
+            syncMusicVisualizer()
+            Toast.makeText(this, R.string.music_reactive_perm_needed, Toast.LENGTH_LONG).show()
+        }
     }
 
     private val pickBackgroundLauncher = registerForActivityResult(
@@ -470,6 +496,8 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnConnect.updateSize(button)
         binding.connectGlowRing.updateSize((button * GLOW_RATIO).toInt())
+        binding.musicBeatVisualizer.updateSize((button * 1.54f).toInt())
+        binding.musicBeatVisualizer.setInnerButtonDiameterPx(button.toFloat())
     }
 
     private fun View.updateSize(size: Int) {
@@ -482,6 +510,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        isActivityResumed = true
         AppUpdateManager.checkPendingInstall(this)
         if (::geoRoutingRepository.isInitialized) {
             updateGeoStatusText()
@@ -496,6 +525,7 @@ class MainActivity : AppCompatActivity() {
         refreshNodeStatus()
         refreshKillSwitchRow()
         syncSettingsSwitches()
+        updateActiveProtectionChips()
         com.naua_security_mirage.app.vpn.AppAutoVpnMonitorService.syncState(this)
         updateAutoVpnControlsUI()
         updatePerAppSettingDescription()
@@ -513,9 +543,12 @@ class MainActivity : AppCompatActivity() {
         newYearSnowOverlay.setReducedMotion(!settingsRepository.areAnimationsEnabled)
         newYearBackdrop.setAnimationsPaused(!festive)
         newYearSnowOverlay.setAnimationsPaused(!festive)
+        syncMusicVisualizer()
     }
 
     override fun onPause() {
+        isActivityResumed = false
+        binding.musicBeatVisualizer.setForegroundActive(false)
         newYearBackdrop.setAnimationsPaused(true)
         newYearSnowOverlay.setAnimationsPaused(true)
         glassSyncHandler.removeCallbacks(glassSyncRunnable)
@@ -1293,7 +1326,24 @@ class MainActivity : AppCompatActivity() {
         } else {
             ContextCompat.getColor(this, R.color.ink_soft)
         }
-        binding.containerServerPlan.root.background = getCardDrawable(isLightNow, 30f)
+        val d = resources.displayMetrics.density
+        val trackBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 15f * d
+            setColor(if (isLightNow) 0xFFE2E8F0.toInt() else 0x80060D1A.toInt())
+            setStroke((1f * d).toInt().coerceAtLeast(1), if (isLightNow) 0xFFCBD5E1.toInt() else 0x2994B3D6)
+        }
+        binding.containerServerPlan.root.background = trackBg
+        val isNewYear = !isLightNow && isNewYearThemeActive()
+        val activePillBg = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            if (isNewYear) intArrayOf(0xFFD99F3F.toInt(), 0xFFF2CA6B.toInt())
+            else intArrayOf(0xFF0EA5E9.toInt(), 0xFF22D3EE.toInt())
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 12f * d
+        }
+        val activeTextColor = if (isNewYear) 0xFF1C160B.toInt() else 0xFF07111E.toInt()
         val label = binding.containerServerPlan.btnPlanFrance
         val chevron = binding.containerServerPlan.btnPaidServerChevron
         val paidTarget = if (isPaid) plan else paidNodePlanForLabel()
@@ -1301,34 +1351,32 @@ class MainActivity : AppCompatActivity() {
         // Флаг рисует само название (эмодзи идёт с сервера): отдельная иконка
         // дублировала его рядом.
         binding.containerServerPlan.ivPaidNodeFlag.visibility = View.GONE
-        label.setTextColor(if (isPaid) Color.WHITE else inactiveText)
-        val density = resources.displayMetrics.density
+        label.setTextColor(if (isPaid) activeTextColor else inactiveText)
+        val density = d
         val accentColor = themedAccentColor()
         chevron.visibility = View.VISIBLE
         chevron.imageTintList = ColorStateList.valueOf(
-            if (isPaid) Color.WHITE else accentColor
+            if (isPaid) activeTextColor else accentColor
         )
         chevron.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             if (isPaid) {
-                setColor(0x1CFFFFFF)
-                setStroke((1f * density).toInt(), 0x48FFFFFF)
+                setColor(if (isNewYear) 0x241C160B else 0x2407111E)
+                setStroke((1f * density).toInt().coerceAtLeast(1), if (isNewYear) 0x441C160B else 0x4407111E)
             } else {
-                setColor(ColorUtils.setAlphaComponent(accentColor, 18))
-                setStroke((1f * density).toInt(), ColorUtils.setAlphaComponent(accentColor, 90))
+                setColor(ColorUtils.setAlphaComponent(accentColor, 20))
+                setStroke((1f * density).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(accentColor, 90))
             }
         }
         if (isPaid) {
-            binding.containerServerPlan.btnPlanFranceGroup.background =
-                ContextCompat.getDrawable(this, R.drawable.bg_pill_active)
+            binding.containerServerPlan.btnPlanFranceGroup.background = activePillBg
             binding.containerServerPlan.btnPlanFree.background = ColorDrawable(Color.TRANSPARENT)
             binding.containerServerPlan.btnPlanFree.setTextColor(inactiveText)
             binding.containerServerPlan.btnPlanFree.text = getString(R.string.plan_free)
         } else {
             binding.containerServerPlan.btnPlanFranceGroup.background = ColorDrawable(Color.TRANSPARENT)
-            binding.containerServerPlan.btnPlanFree.background =
-                ContextCompat.getDrawable(this, R.drawable.bg_pill_active)
-            binding.containerServerPlan.btnPlanFree.setTextColor(Color.WHITE)
+            binding.containerServerPlan.btnPlanFree.background = activePillBg
+            binding.containerServerPlan.btnPlanFree.setTextColor(activeTextColor)
             binding.containerServerPlan.btnPlanFree.text = "${getString(R.string.plan_free)} ▾"
         }
         updateHintCardVisibility(isPaid = isPaid, animated = false)
@@ -1377,9 +1425,11 @@ class MainActivity : AppCompatActivity() {
     private fun updateProtocolSelectorUI() {
         if (!settingsRepository.isPaidPlan()) {
             binding.containerProtocolSelector.root.visibility = View.GONE
+            binding.dividerServerProtocol.visibility = View.GONE
             return
         }
         binding.containerProtocolSelector.root.visibility = View.VISIBLE
+        binding.dividerServerProtocol.visibility = View.VISIBLE
 
         val nodeId = currentActiveNodeId()
         val selectedProto = settingsRepository.getProtocolForNode(nodeId)
@@ -1390,22 +1440,36 @@ class MainActivity : AppCompatActivity() {
         val isLightNow = !hasWallpaper && (settingsRepository.themePreset == SettingsRepository.THEME_LIGHT ||
             (settingsRepository.customBgColor != 0 &&
                 ColorUtils.calculateLuminance(settingsRepository.customBgColor) > 0.5))
+        val isNewYear = !isLightNow && isNewYearThemeActive()
         val inactiveText = if (customText != 0) {
             customText
         } else if (isLightNow) {
             Color.parseColor("#0F172A")
-        } else if (isNewYearThemeActive()) {
+        } else if (isNewYear) {
             Color.parseColor("#9CC2DF")
         } else {
             ContextCompat.getColor(this, R.color.ink_soft)
         }
 
-        binding.containerProtocolSelector.containerProtocolPills.background = getCardDrawable(isLightNow, 30f)
+        val d = resources.displayMetrics.density
+        binding.containerProtocolSelector.containerProtocolPills.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 15f * d
+            setColor(if (isLightNow) 0xFFE2E8F0.toInt() else 0x80060D1A.toInt())
+            setStroke((1f * d).toInt().coerceAtLeast(1), if (isLightNow) 0xFFCBD5E1.toInt() else 0x2994B3D6)
+        }
 
         fun applyButton(view: TextView, active: Boolean) {
             if (active) {
-                view.background = ContextCompat.getDrawable(this, R.drawable.bg_pill_active)
-                view.setTextColor(Color.WHITE)
+                view.background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    if (isNewYear) intArrayOf(0xFFD99F3F.toInt(), 0xFFF2CA6B.toInt())
+                    else intArrayOf(0xFF0EA5E9.toInt(), 0xFF22D3EE.toInt())
+                ).apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 12f * d
+                }
+                view.setTextColor(if (isNewYear) 0xFF1C160B.toInt() else 0xFF07111E.toInt())
             } else {
                 view.background = ColorDrawable(Color.TRANSPARENT)
                 view.setTextColor(inactiveText)
@@ -1587,28 +1651,71 @@ class MainActivity : AppCompatActivity() {
         binding.headerBrand.setPadding(0, 0, 0, 0)
         binding.tvBrandName.text = getString(R.string.brand_name)
 
-        val baseSub = getString(R.string.brand_sub)
+        val d = resources.displayMetrics.density
+        val isLightCtx = currentIsLightContext()
+        val isNewYear = !isLightCtx && isNewYearThemeActive()
         if (hasActive) {
-            val fullText = "$baseSub · VIP"
-            val spannable = android.text.SpannableString(fullText)
-            val vipStart = fullText.indexOf("VIP")
-            if (vipStart >= 0) {
-                spannable.setSpan(
-                    android.text.style.ForegroundColorSpan(Color.parseColor("#E8A33D")),
-                    vipStart,
-                    fullText.length,
-                    android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
-                spannable.setSpan(
-                    android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
-                    vipStart,
-                    fullText.length,
-                    android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+            val paidUntilStr = com.naua_security_mirage.app.data.supabase.SupabaseManager.instance
+                .subscription.value?.paidUntil
+            val daysLeft = try {
+                if (!paidUntilStr.isNullOrBlank()) {
+                    val iso = paidUntilStr.take(10)
+                    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                    val target = sdf.parse(iso)?.time ?: 0L
+                    val diff = target - System.currentTimeMillis()
+                    if (diff > 0L) Math.ceil(diff / 86_400_000.0).toInt() else 0
+                } else {
+                    -1
+                }
+            } catch (_: Throwable) {
+                -1
+            }
+            binding.tvBrandSub.text = if (daysLeft > 0) {
+                getString(R.string.brand_vip_days_fmt, daysLeft)
+            } else {
+                getString(R.string.brand_vip_active)
+            }
+            binding.tvBrandSub.setTextColor(when {
+                isLightCtx -> 0xFFB45309.toInt()
+                isNewYear -> 0xFFFDE68A.toInt()
+                else -> 0xFF7DD3FC.toInt()
+            })
+            binding.tvBrandSub.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 999f * d
+                setColor(when {
+                    isLightCtx -> 0x1FD97706
+                    isNewYear -> 0x24F2CA6B
+                    else -> 0x2438BDF8
+                })
+                setStroke(
+                    (1f * d).toInt().coerceAtLeast(1),
+                    when {
+                        isLightCtx -> 0x66D97706
+                        isNewYear -> 0x66F2CA6B
+                        else -> 0x6638BDF8
+                    }
                 )
             }
-            binding.tvBrandSub.text = spannable
+            val padH = (9f * d).toInt()
+            val padV = (2.5f * d).toInt()
+            binding.tvBrandSub.setPadding(padH, padV, padH, padV)
+            binding.tvBrandSub.isClickable = true
+            binding.tvBrandSub.isFocusable = true
+            binding.tvBrandSub.setOnClickListener {
+                AnimationHelper.bounceClick(it, minScale = 0.94f, durationMs = 140)
+                showSubscriptionDialog()
+            }
         } else {
-            binding.tvBrandSub.text = baseSub
+            binding.tvBrandSub.text = getString(R.string.brand_sub)
+            binding.tvBrandSub.background = null
+            binding.tvBrandSub.setPadding(0, 0, 0, 0)
+            binding.tvBrandSub.isClickable = false
+            binding.tvBrandSub.setOnClickListener(null)
+            binding.tvBrandSub.setTextColor(
+                if (themedSubtitleColor != 0) themedSubtitleColor
+                else ContextCompat.getColor(this, R.color.ink_soft)
+            )
         }
     }
 
@@ -2781,11 +2888,13 @@ class MainActivity : AppCompatActivity() {
                     val minutes = seconds / 60
                     val remSeconds = seconds % 60
                     val timeStr = String.format("%02d:%02d", minutes, remSeconds)
-                    val pingDisplay = if (ping in 1..9998) ping.toString() else "—"
+                    val pingDisplay = if (ping in 1..9998) getString(R.string.telemetry_ping_fmt, ping) else "—"
+                    binding.tvTelemetryTimer.text = timeStr
+                    binding.tvTelemetryPing.text = pingDisplay
                     binding.tvStatusSub.text = String.format(
                         getString(R.string.status_sub_connected_format),
                         timeStr,
-                        pingDisplay
+                        if (ping in 1..9998) ping.toString() else "—"
                     )
                 }
             }
@@ -2798,10 +2907,15 @@ class MainActivity : AppCompatActivity() {
             ) { speed, state ->
                 Pair(speed, state)
             }.collect { (speed, state) ->
-                if (state == VpnState.CONNECTED && speed.isEnabled && settingsRepository.speedIntervalSeconds > 0) {
+                if (state == VpnState.CONNECTED) {
                     binding.containerSpeedLive.visibility = View.VISIBLE
-                    binding.tvSpeedDown.text = com.naua_security_mirage.app.vpn.VpnNotificationManager.formatSpeed(speed.downBps)
-                    binding.tvSpeedUp.text = com.naua_security_mirage.app.vpn.VpnNotificationManager.formatSpeed(speed.upBps)
+                    if (speed.isEnabled && settingsRepository.speedIntervalSeconds > 0) {
+                        binding.tvSpeedDown.text = com.naua_security_mirage.app.vpn.VpnNotificationManager.formatSpeed(speed.downBps)
+                        binding.tvSpeedUp.text = com.naua_security_mirage.app.vpn.VpnNotificationManager.formatSpeed(speed.upBps)
+                    } else {
+                        binding.tvSpeedDown.text = "—"
+                        binding.tvSpeedUp.text = "—"
+                    }
                 } else {
                     binding.containerSpeedLive.visibility = View.GONE
                 }
@@ -2906,6 +3020,9 @@ class MainActivity : AppCompatActivity() {
                 binding.btnConnect.scaleY = 1.0f
             }
         }
+        updateConnectButtonAppearance()
+        updateActiveProtectionChips()
+        syncMusicVisualizer()
         updateVpnActiveNoticeBanner(animated = true)
     }
 
@@ -3162,6 +3279,7 @@ class MainActivity : AppCompatActivity() {
         AnimationHelper.fadeAndSlideOut(binding.viewMain, toX = -slideDist, durationMs = 210)
         AnimationHelper.fadeAndSlideIn(binding.viewSettings, fromX = slideDist, durationMs = 230)
         binding.hintCard.visibility = View.GONE
+        binding.musicBeatVisualizer.setForegroundActive(false)
         refreshPrivateDnsRow()
         refreshTunnelDnsRow()
     }
@@ -4146,6 +4264,8 @@ class MainActivity : AppCompatActivity() {
         val plan = settingsRepository.selectedServerPlan
         val isPaid = settingsRepository.isPaidPlan(plan) && AppConfigRepository.node(plan) != null
         updateHintCardVisibility(isPaid = isPaid, animated = false)
+        updateActiveProtectionChips()
+        syncMusicVisualizer()
     }
 
     private fun openAppearance() {
@@ -6531,6 +6651,45 @@ class MainActivity : AppCompatActivity() {
         }
 
         val isLightPreset = settingsRepository.themePreset == SettingsRepository.THEME_LIGHT
+        val musicOn = settingsRepository.isMusicReactiveEnabled &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        binding.switchMusicReactive.setChecked(musicOn, animate = false)
+        binding.cardMusicReactive.background =
+            getSettingsGlassCardDrawable(currentIsLightContext(), 18f, SettingsCardVariant.NORMAL)
+        binding.tvMusicReactiveTitle.setTextColor(themedTitleColor(currentIsLightContext()))
+        binding.tvMusicReactiveDesc.setTextColor(themedSubtitleColor(currentIsLightContext()))
+        styleSettingsIconTile(
+            binding.ivMusicReactiveIcon,
+            SettingsIconCategory.ANIMATIONS,
+            currentIsLightContext(),
+            settingsRepository.customActionBtnColor,
+            active = musicOn
+        )
+        binding.switchMusicReactive.resetColors(isNewYear = isNewYearThemeActive())
+        val toggleMusicBeat: () -> Unit = {
+            val wantOn = !binding.switchMusicReactive.isChecked
+            if (wantOn) {
+                val hasPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+                if (hasPerm) {
+                    settingsRepository.isMusicReactiveEnabled = true
+                    binding.switchMusicReactive.setChecked(true, animate = true)
+                    updateToggleIconTile(binding.ivMusicReactiveIcon, SettingsIconCategory.ANIMATIONS, active = true)
+                    syncMusicVisualizer()
+                } else {
+                    recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            } else {
+                settingsRepository.isMusicReactiveEnabled = false
+                binding.switchMusicReactive.setChecked(false, animate = true)
+                updateToggleIconTile(binding.ivMusicReactiveIcon, SettingsIconCategory.ANIMATIONS, active = false)
+                syncMusicVisualizer()
+            }
+        }
+        binding.rowMusicReactive.setOnClickListener { toggleMusicBeat() }
+        binding.switchMusicReactive.setOnClickListener { toggleMusicBeat() }
+
         val defaultBg = if (isLightPreset) 0xFFF8F9FA.toInt() else 0xFF0A0B10.toInt()
         setupColorRow(getString(R.string.color_row_bg), binding.containerBgColors, BG_COLORS, settingsRepository.customBgColor, defaultBg) { color ->
             val path = settingsRepository.customBgImagePath
@@ -10610,10 +10769,10 @@ class MainActivity : AppCompatActivity() {
         binding.ivClearLogsIcon.imageTintList = actionColorList
         binding.ivBackPerAppIcon.imageTintList = actionColorList
 
-        binding.btnHeaderUpdate.background = getButtonChipDrawable(isLightContext, 12f)
-        binding.btnRefresh.background = getButtonChipDrawable(isLightContext, 12f)
-        binding.btnSettings.background = getButtonChipDrawable(isLightContext, 12f)
-        binding.btnLanguage.background = getButtonChipDrawable(isLightContext, 12f)
+        binding.btnHeaderUpdate.background = getSettingsGlassCardDrawable(isLightContext, 12f, SettingsCardVariant.NORMAL)
+        binding.btnRefresh.background = getSettingsGlassCardDrawable(isLightContext, 12f, SettingsCardVariant.NORMAL)
+        binding.btnSettings.background = getSettingsGlassCardDrawable(isLightContext, 12f, SettingsCardVariant.NORMAL)
+        binding.btnLanguage.background = getSettingsGlassCardDrawable(isLightContext, 12f, SettingsCardVariant.NORMAL)
         binding.btnBackFromSettings.background = getButtonChipDrawable(isLightContext, 12f)
         binding.btnBackFromAppearance.background = getButtonChipDrawable(isLightContext, 12f)
         binding.btnBackFromLogs.background = getButtonChipDrawable(isLightContext, 12f)
@@ -10660,19 +10819,32 @@ class MainActivity : AppCompatActivity() {
         binding.tvStatus.setTextColor(titleTextColor)
         binding.tvStatusSub.setTextColor(subtitleTextColor)
 
-        binding.containerSpeedLive.background = getButtonChipDrawable(isLightContext, 16f)
-        binding.ivSpeedDown.imageTintList = ColorStateList.valueOf(Color.parseColor("#10B981"))
-        binding.ivSpeedUp.imageTintList = ColorStateList.valueOf(Color.parseColor("#00D2FF"))
-        binding.tvSpeedDown.setTextColor(titleTextColor)
-        binding.tvSpeedUp.setTextColor(titleTextColor)
+        binding.containerSpeedLive.background = getSettingsGlassCardDrawable(isLightContext, 18f, SettingsCardVariant.NORMAL)
+        binding.ivSpeedDown.imageTintList = ColorStateList.valueOf(if (isLightContext) 0xFF047857.toInt() else 0xFF6EE7B7.toInt())
+        binding.ivSpeedUp.imageTintList = ColorStateList.valueOf(if (isLightContext) 0xFF0369A1.toInt() else 0xFF7DD3FC.toInt())
+        binding.tvSpeedDown.setTextColor(if (isLightContext) 0xFF047857.toInt() else 0xFF6EE7B7.toInt())
+        binding.tvSpeedUp.setTextColor(if (isLightContext) 0xFF0369A1.toInt() else 0xFF7DD3FC.toInt())
+        binding.tvTelemetryPing.setTextColor(if (isLightContext) 0xFFB45309.toInt() else 0xFFFDE68A.toInt())
+        binding.tvTelemetryTimer.setTextColor(titleTextColor)
+        binding.tvTelemetryDownLabel.setTextColor(subtitleTextColor)
+        binding.tvTelemetryUpLabel.setTextColor(subtitleTextColor)
+        binding.tvTelemetryPingLabel.setTextColor(subtitleTextColor)
+        binding.tvTelemetryTimerLabel.setTextColor(subtitleTextColor)
 
-        binding.btnSupport.background = getCardDrawable(isLightContext, 30f)
+        binding.cardServerAndProtocol.background = getSettingsGlassCardDrawable(isLightContext, 22f, SettingsCardVariant.NORMAL)
+        binding.dividerServerProtocol.setBackgroundColor(currentCardDividerColor())
+
+        binding.btnSupport.background = getSettingsGlassCardDrawable(isLightContext, 16f, SettingsCardVariant.NORMAL)
         binding.tvSupport.setTextColor(titleTextColor)
         binding.ivSupportIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#EF4444"))
 
-        binding.btnTelegram.background = getCardDrawable(isLightContext, 30f)
+        binding.btnTelegram.background = getSettingsGlassCardDrawable(isLightContext, 16f, SettingsCardVariant.NORMAL)
         binding.tvTelegram.setTextColor(titleTextColor)
         binding.ivTelegramIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#2AABEE"))
+
+        updateConnectButtonAppearance()
+        updateActiveProtectionChips()
+        syncMusicVisualizer()
 
         styleInjectedRows(isLightContext, titleTextColor, subtitleTextColor, customAction, sectionHeaderColor)
 
@@ -11057,6 +11229,153 @@ class MainActivity : AppCompatActivity() {
             selectGlassTab(currentGlassTab, animate = false)
             syncGlassShell()
         }
+    }
+
+    private fun updateConnectButtonAppearance() {
+        val connectStyle = settingsRepository.connectBtnStyle
+        if (connectStyle != SettingsRepository.STYLE_STANDARD) return
+
+        val d = resources.displayMetrics.density
+        val isLightCtx = currentIsLightContext()
+        val isNewYear = !isLightCtx && isNewYearThemeActive()
+        val customConnect = settingsRepository.customConnectBtnColor
+        val state = currentVpnState
+
+        val titleColor = themedTitleColor(isLightCtx)
+        when (state) {
+            VpnState.CONNECTED -> {
+                val base = if (customConnect != 0) customConnect else 0xFF0D463C.toInt()
+                val light = if (customConnect != 0) ColorUtils.blendARGB(base, Color.WHITE, 0.25f) else 0xFF186B58.toInt()
+                val deep = if (customConnect != 0) ColorUtils.blendARGB(base, Color.BLACK, 0.28f) else 0xFF072622.toInt()
+                val rim = if (customConnect != 0) ColorUtils.setAlphaComponent(base, 210) else 0xC734D399.toInt()
+                binding.btnConnect.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    gradientType = GradientDrawable.RADIAL_GRADIENT
+                    gradientRadius = 110f * d
+                    setGradientCenter(0.35f, 0.26f)
+                    colors = intArrayOf(light, base, deep)
+                    setStroke((2.2f * d).toInt().coerceAtLeast(2), rim)
+                }
+                binding.ivPowerIcon.imageTintList = ColorStateList.valueOf(
+                    if (customConnect != 0) Color.WHITE else 0xFFD1FAE5.toInt()
+                )
+                binding.tvStatus.setTextColor(if (isLightCtx) 0xFF047857.toInt() else 0xFF6EE7B7.toInt())
+                binding.connectGlowRing.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0x2810B981)
+                    setStroke((2f * d).toInt().coerceAtLeast(1), 0xA634D399.toInt())
+                }
+            }
+            VpnState.CONNECTING -> {
+                val rim = if (customConnect != 0) ColorUtils.setAlphaComponent(customConnect, 200) else 0xB8F2CA6B.toInt()
+                binding.btnConnect.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    gradientType = GradientDrawable.RADIAL_GRADIENT
+                    gradientRadius = 110f * d
+                    setGradientCenter(0.35f, 0.26f)
+                    colors = intArrayOf(0xFF374B68.toInt(), 0xFF192A43.toInt(), 0xFF0D1828.toInt())
+                    setStroke((2.2f * d).toInt().coerceAtLeast(2), rim)
+                }
+                binding.ivPowerIcon.imageTintList = ColorStateList.valueOf(0xFFFDE68A.toInt())
+                binding.tvStatus.setTextColor(if (isLightCtx) 0xFFB45309.toInt() else 0xFFFDE68A.toInt())
+                binding.connectGlowRing.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0x28F2CA6B)
+                    setStroke((2f * d).toInt().coerceAtLeast(1), 0xA6F2CA6B.toInt())
+                }
+            }
+            else -> {
+                val colorsArr = when {
+                    isLightCtx -> intArrayOf(0xFFF8FAFC.toInt(), 0xFFE2E8F0.toInt(), 0xFFCBD5E1.toInt())
+                    isNewYear -> intArrayOf(0xFF243B5C.toInt(), 0xFF122136.toInt(), 0xFF0A1423.toInt())
+                    else -> intArrayOf(0xFF1D3556.toInt(), 0xFF101E34.toInt(), 0xFF091220.toInt())
+                }
+                val rim = when {
+                    customConnect != 0 -> ColorUtils.setAlphaComponent(customConnect, 150)
+                    isLightCtx -> 0xFF94A3B8.toInt()
+                    isNewYear -> 0x6BF2CA6B
+                    else -> 0x6638BDF8
+                }
+                binding.btnConnect.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    gradientType = GradientDrawable.RADIAL_GRADIENT
+                    gradientRadius = 110f * d
+                    setGradientCenter(0.34f, 0.26f)
+                    colors = colorsArr
+                    setStroke((2f * d).toInt().coerceAtLeast(2), rim)
+                }
+                binding.ivPowerIcon.imageTintList = ColorStateList.valueOf(when {
+                    customConnect != 0 -> customConnect
+                    isLightCtx -> 0xFF0F172A.toInt()
+                    isNewYear -> 0xFFFDE68A.toInt()
+                    else -> 0xFFBAE6FD.toInt()
+                })
+                binding.tvStatus.setTextColor(titleColor)
+            }
+        }
+    }
+
+    private fun updateActiveProtectionChips() {
+        val showRow = currentVpnState != VpnState.CONNECTED
+        val isLightCtx = currentIsLightContext()
+        val d = resources.displayMetrics.density
+
+        fun styleChip(view: TextView, enabled: Boolean, activeFg: Int, activeBg: Int, activeStroke: Int) {
+            if (enabled) {
+                view.visibility = View.VISIBLE
+                view.setTextColor(activeFg)
+                view.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 999f * d
+                    setColor(activeBg)
+                    setStroke((1f * d).toInt().coerceAtLeast(1), activeStroke)
+                }
+            } else {
+                view.visibility = View.GONE
+            }
+        }
+
+        val ruOn = settingsRepository.isDirectRuEnabled
+        val dnsOn = settingsRepository.selectedDnsId != com.naua_security_mirage.app.data.model.DnsServer.PLAIN_ID
+        val ksOn = settingsRepository.isKillSwitchEnabled
+        styleChip(
+            binding.chipProtectRu,
+            ruOn,
+            if (isLightCtx) 0xFF047857.toInt() else 0xFF6EE7B7.toInt(),
+            if (isLightCtx) 0x1A10B981 else 0x1A10B981,
+            if (isLightCtx) 0x4A059669 else 0x4534D399
+        )
+        styleChip(
+            binding.chipProtectDns,
+            dnsOn,
+            if (isLightCtx) 0xFF0369A1.toInt() else 0xFF7DD3FC.toInt(),
+            if (isLightCtx) 0x1A0284C7 else 0x1A38BDF8,
+            if (isLightCtx) 0x4A0284C7 else 0x4538BDF8
+        )
+        styleChip(
+            binding.chipProtectKillSwitch,
+            ksOn,
+            if (isLightCtx) 0xFF334155.toInt() else 0xFFCBD5E1.toInt(),
+            if (isLightCtx) 0x140F172A else 0x1F334155,
+            if (isLightCtx) 0x3D64748B else 0x4594A3B8
+        )
+        binding.rowActiveProtections.visibility =
+            if (showRow && (ruOn || dnsOn || ksOn)) View.VISIBLE else View.GONE
+    }
+
+    private fun syncMusicVisualizer() {
+        val hasPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        val enabled = settingsRepository.isMusicReactiveEnabled && hasPerm
+        val mainVisible = binding.viewMain.visibility == View.VISIBLE &&
+            binding.viewSettings.visibility != View.VISIBLE &&
+            binding.viewAppearance.visibility != View.VISIBLE
+        binding.musicBeatVisualizer.configure(
+            enabled = enabled,
+            isNewYear = isNewYearThemeActive(),
+            isConnected = currentVpnState == VpnState.CONNECTED
+        )
+        binding.musicBeatVisualizer.setForegroundActive(isActivityResumed && mainVisible)
     }
 
     private fun styleRuntimeCards(
