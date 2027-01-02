@@ -188,18 +188,18 @@ class MainActivity : AppCompatActivity() {
     ) { isGranted ->
         if (isGranted) {
             settingsRepository.isMusicReactiveEnabled = true
-            binding.switchMusicReactive.setChecked(true, animate = true)
+            binding.cardMusicReactive.switchMusicReactive.setChecked(true, animate = true)
             updateToggleIconTile(
-                binding.ivMusicReactiveIcon,
+                binding.cardMusicReactive.ivMusicReactiveIcon,
                 SettingsIconCategory.ANIMATIONS,
                 active = true
             )
             syncMusicVisualizer()
         } else {
             settingsRepository.isMusicReactiveEnabled = false
-            binding.switchMusicReactive.setChecked(false, animate = true)
+            binding.cardMusicReactive.switchMusicReactive.setChecked(false, animate = true)
             updateToggleIconTile(
-                binding.ivMusicReactiveIcon,
+                binding.cardMusicReactive.ivMusicReactiveIcon,
                 SettingsIconCategory.ANIMATIONS,
                 active = false
             )
@@ -657,14 +657,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Кнопка «Поблагодарить разработчика»: только способы доната.
-        binding.btnSupport.setOnClickListener {
-            AnimationHelper.bounceClick(binding.btnSupport, minScale = 0.93f, durationMs = 180)
+        binding.rowMainQuickActions.btnSupport.setOnClickListener {
+            AnimationHelper.bounceClick(binding.rowMainQuickActions.btnSupport, minScale = 0.93f, durationMs = 180)
             showSupportWaysDialog(showDonations = true)
         }
 
         // Кнопка Telegram: канал, поддержка и бот — своё меню, без донатов.
-        binding.btnTelegram.setOnClickListener {
-            AnimationHelper.bounceClick(binding.btnTelegram, minScale = 0.93f, durationMs = 180)
+        binding.rowMainQuickActions.btnTelegram.setOnClickListener {
+            AnimationHelper.bounceClick(binding.rowMainQuickActions.btnTelegram, minScale = 0.93f, durationMs = 180)
             showSupportWaysDialog(showDonations = false)
         }
 
@@ -2680,7 +2680,7 @@ class MainActivity : AppCompatActivity() {
                 if (fromUser) {
                     settingsRepository.speedIntervalSeconds = interval
                     if (interval <= 0) {
-                        binding.containerSpeedLive.visibility = View.GONE
+                        binding.containerSpeedLive.root.visibility = View.GONE
                     }
                 }
             }
@@ -2889,8 +2889,8 @@ class MainActivity : AppCompatActivity() {
                     val remSeconds = seconds % 60
                     val timeStr = String.format("%02d:%02d", minutes, remSeconds)
                     val pingDisplay = if (ping in 1..9998) getString(R.string.telemetry_ping_fmt, ping) else "—"
-                    binding.tvTelemetryTimer.text = timeStr
-                    binding.tvTelemetryPing.text = pingDisplay
+                    binding.containerSpeedLive.tvTelemetryTimer.text = timeStr
+                    binding.containerSpeedLive.tvTelemetryPing.text = pingDisplay
                     binding.tvStatusSub.text = String.format(
                         getString(R.string.status_sub_connected_format),
                         timeStr,
@@ -2908,16 +2908,16 @@ class MainActivity : AppCompatActivity() {
                 Pair(speed, state)
             }.collect { (speed, state) ->
                 if (state == VpnState.CONNECTED) {
-                    binding.containerSpeedLive.visibility = View.VISIBLE
+                    binding.containerSpeedLive.root.visibility = View.VISIBLE
                     if (speed.isEnabled && settingsRepository.speedIntervalSeconds > 0) {
-                        binding.tvSpeedDown.text = com.naua_security_mirage.app.vpn.VpnNotificationManager.formatSpeed(speed.downBps)
-                        binding.tvSpeedUp.text = com.naua_security_mirage.app.vpn.VpnNotificationManager.formatSpeed(speed.upBps)
+                        binding.containerSpeedLive.tvSpeedDown.text = com.naua_security_mirage.app.vpn.VpnNotificationManager.formatSpeed(speed.downBps)
+                        binding.containerSpeedLive.tvSpeedUp.text = com.naua_security_mirage.app.vpn.VpnNotificationManager.formatSpeed(speed.upBps)
                     } else {
-                        binding.tvSpeedDown.text = "—"
-                        binding.tvSpeedUp.text = "—"
+                        binding.containerSpeedLive.tvSpeedDown.text = "—"
+                        binding.containerSpeedLive.tvSpeedUp.text = "—"
                     }
                 } else {
-                    binding.containerSpeedLive.visibility = View.GONE
+                    binding.containerSpeedLive.root.visibility = View.GONE
                 }
             }
         }
@@ -2931,7 +2931,7 @@ class MainActivity : AppCompatActivity() {
         binding.view3DButton.vpnState = state
         when (state) {
             VpnState.DISCONNECTED -> {
-                binding.containerSpeedLive.visibility = View.GONE
+                binding.containerSpeedLive.root.visibility = View.GONE
                 connectBreathingHandle?.cancel()
                 connectBreathingHandle = null
                 connectGlowHandle?.cancel()
@@ -2969,7 +2969,7 @@ class MainActivity : AppCompatActivity() {
                     binding.ivRefreshIcon.scaleX = 1.0f
                     binding.ivRefreshIcon.scaleY = 1.0f
                 }
-                binding.containerSpeedLive.visibility = View.GONE
+                binding.containerSpeedLive.root.visibility = View.GONE
                 lastMeasuredServerInfo = null
                 binding.tvStatus.text = getString(R.string.status_connecting)
                 binding.tvStatusSub.text = getString(R.string.status_sub_selecting)
@@ -3008,7 +3008,7 @@ class MainActivity : AppCompatActivity() {
                 AnimationHelper.bounceClick(binding.btnConnect, minScale = 1.08f, durationMs = 260)
             }
             VpnState.DISCONNECTING -> {
-                binding.containerSpeedLive.visibility = View.GONE
+                binding.containerSpeedLive.root.visibility = View.GONE
                 connectBreathingHandle?.cancel()
                 connectBreathingHandle = null
                 connectGlowHandle?.cancel()
@@ -4557,8 +4557,8 @@ class MainActivity : AppCompatActivity() {
 
         // speed card mirrors the classic readouts
         val zeroSpeed = com.naua_security_mirage.app.vpn.VpnNotificationManager.formatSpeed(0L)
-        shell.auSpeedDown.text = if (connected) binding.tvSpeedDown.text else zeroSpeed
-        shell.auSpeedUp.text = if (connected) binding.tvSpeedUp.text else zeroSpeed
+        shell.auSpeedDown.text = if (connected) binding.containerSpeedLive.tvSpeedDown.text else zeroSpeed
+        shell.auSpeedUp.text = if (connected) binding.containerSpeedLive.tvSpeedUp.text else zeroSpeed
         shell.auSpark.setLive(
             auroraSpeedValue(shell.auSpeedDown.text?.toString()) ?: 0f,
             auroraSpeedValue(shell.auSpeedUp.text?.toString()) ?: 0f
@@ -6654,41 +6654,41 @@ class MainActivity : AppCompatActivity() {
         val musicOn = settingsRepository.isMusicReactiveEnabled &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        binding.switchMusicReactive.setChecked(musicOn, animate = false)
-        binding.cardMusicReactive.background =
+        binding.cardMusicReactive.switchMusicReactive.setChecked(musicOn, animate = false)
+        binding.cardMusicReactive.root.background =
             getSettingsGlassCardDrawable(currentIsLightContext(), 18f, SettingsCardVariant.NORMAL)
-        binding.tvMusicReactiveTitle.setTextColor(themedTitleColor(currentIsLightContext()))
-        binding.tvMusicReactiveDesc.setTextColor(themedSubtitleColor(currentIsLightContext()))
+        binding.cardMusicReactive.tvMusicReactiveTitle.setTextColor(themedTitleColor(currentIsLightContext()))
+        binding.cardMusicReactive.tvMusicReactiveDesc.setTextColor(themedSubtitleColor(currentIsLightContext()))
         styleSettingsIconTile(
-            binding.ivMusicReactiveIcon,
+            binding.cardMusicReactive.ivMusicReactiveIcon,
             SettingsIconCategory.ANIMATIONS,
             currentIsLightContext(),
             settingsRepository.customActionBtnColor,
             active = musicOn
         )
-        binding.switchMusicReactive.resetColors(isNewYear = isNewYearThemeActive())
+        binding.cardMusicReactive.switchMusicReactive.resetColors(isNewYear = isNewYearThemeActive())
         val toggleMusicBeat: () -> Unit = {
-            val wantOn = !binding.switchMusicReactive.isChecked
+            val wantOn = !binding.cardMusicReactive.switchMusicReactive.isChecked
             if (wantOn) {
                 val hasPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
                     PackageManager.PERMISSION_GRANTED
                 if (hasPerm) {
                     settingsRepository.isMusicReactiveEnabled = true
-                    binding.switchMusicReactive.setChecked(true, animate = true)
-                    updateToggleIconTile(binding.ivMusicReactiveIcon, SettingsIconCategory.ANIMATIONS, active = true)
+                    binding.cardMusicReactive.switchMusicReactive.setChecked(true, animate = true)
+                    updateToggleIconTile(binding.cardMusicReactive.ivMusicReactiveIcon, SettingsIconCategory.ANIMATIONS, active = true)
                     syncMusicVisualizer()
                 } else {
                     recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
             } else {
                 settingsRepository.isMusicReactiveEnabled = false
-                binding.switchMusicReactive.setChecked(false, animate = true)
-                updateToggleIconTile(binding.ivMusicReactiveIcon, SettingsIconCategory.ANIMATIONS, active = false)
+                binding.cardMusicReactive.switchMusicReactive.setChecked(false, animate = true)
+                updateToggleIconTile(binding.cardMusicReactive.ivMusicReactiveIcon, SettingsIconCategory.ANIMATIONS, active = false)
                 syncMusicVisualizer()
             }
         }
-        binding.rowMusicReactive.setOnClickListener { toggleMusicBeat() }
-        binding.switchMusicReactive.setOnClickListener { toggleMusicBeat() }
+        binding.cardMusicReactive.rowMusicReactive.setOnClickListener { toggleMusicBeat() }
+        binding.cardMusicReactive.switchMusicReactive.setOnClickListener { toggleMusicBeat() }
 
         val defaultBg = if (isLightPreset) 0xFFF8F9FA.toInt() else 0xFF0A0B10.toInt()
         setupColorRow(getString(R.string.color_row_bg), binding.containerBgColors, BG_COLORS, settingsRepository.customBgColor, defaultBg) { color ->
@@ -10819,28 +10819,28 @@ class MainActivity : AppCompatActivity() {
         binding.tvStatus.setTextColor(titleTextColor)
         binding.tvStatusSub.setTextColor(subtitleTextColor)
 
-        binding.containerSpeedLive.background = getSettingsGlassCardDrawable(isLightContext, 18f, SettingsCardVariant.NORMAL)
-        binding.ivSpeedDown.imageTintList = ColorStateList.valueOf(if (isLightContext) 0xFF047857.toInt() else 0xFF6EE7B7.toInt())
-        binding.ivSpeedUp.imageTintList = ColorStateList.valueOf(if (isLightContext) 0xFF0369A1.toInt() else 0xFF7DD3FC.toInt())
-        binding.tvSpeedDown.setTextColor(if (isLightContext) 0xFF047857.toInt() else 0xFF6EE7B7.toInt())
-        binding.tvSpeedUp.setTextColor(if (isLightContext) 0xFF0369A1.toInt() else 0xFF7DD3FC.toInt())
-        binding.tvTelemetryPing.setTextColor(if (isLightContext) 0xFFB45309.toInt() else 0xFFFDE68A.toInt())
-        binding.tvTelemetryTimer.setTextColor(titleTextColor)
-        binding.tvTelemetryDownLabel.setTextColor(subtitleTextColor)
-        binding.tvTelemetryUpLabel.setTextColor(subtitleTextColor)
-        binding.tvTelemetryPingLabel.setTextColor(subtitleTextColor)
-        binding.tvTelemetryTimerLabel.setTextColor(subtitleTextColor)
+        binding.containerSpeedLive.root.background = getSettingsGlassCardDrawable(isLightContext, 18f, SettingsCardVariant.NORMAL)
+        binding.containerSpeedLive.ivSpeedDown.imageTintList = ColorStateList.valueOf(if (isLightContext) 0xFF047857.toInt() else 0xFF6EE7B7.toInt())
+        binding.containerSpeedLive.ivSpeedUp.imageTintList = ColorStateList.valueOf(if (isLightContext) 0xFF0369A1.toInt() else 0xFF7DD3FC.toInt())
+        binding.containerSpeedLive.tvSpeedDown.setTextColor(if (isLightContext) 0xFF047857.toInt() else 0xFF6EE7B7.toInt())
+        binding.containerSpeedLive.tvSpeedUp.setTextColor(if (isLightContext) 0xFF0369A1.toInt() else 0xFF7DD3FC.toInt())
+        binding.containerSpeedLive.tvTelemetryPing.setTextColor(if (isLightContext) 0xFFB45309.toInt() else 0xFFFDE68A.toInt())
+        binding.containerSpeedLive.tvTelemetryTimer.setTextColor(titleTextColor)
+        binding.containerSpeedLive.tvTelemetryDownLabel.setTextColor(subtitleTextColor)
+        binding.containerSpeedLive.tvTelemetryUpLabel.setTextColor(subtitleTextColor)
+        binding.containerSpeedLive.tvTelemetryPingLabel.setTextColor(subtitleTextColor)
+        binding.containerSpeedLive.tvTelemetryTimerLabel.setTextColor(subtitleTextColor)
 
         binding.cardServerAndProtocol.background = getSettingsGlassCardDrawable(isLightContext, 22f, SettingsCardVariant.NORMAL)
         binding.dividerServerProtocol.setBackgroundColor(currentCardDividerColor())
 
-        binding.btnSupport.background = getSettingsGlassCardDrawable(isLightContext, 16f, SettingsCardVariant.NORMAL)
-        binding.tvSupport.setTextColor(titleTextColor)
-        binding.ivSupportIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#EF4444"))
+        binding.rowMainQuickActions.btnSupport.background = getSettingsGlassCardDrawable(isLightContext, 16f, SettingsCardVariant.NORMAL)
+        binding.rowMainQuickActions.tvSupport.setTextColor(titleTextColor)
+        binding.rowMainQuickActions.ivSupportIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#EF4444"))
 
-        binding.btnTelegram.background = getSettingsGlassCardDrawable(isLightContext, 16f, SettingsCardVariant.NORMAL)
-        binding.tvTelegram.setTextColor(titleTextColor)
-        binding.ivTelegramIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#2AABEE"))
+        binding.rowMainQuickActions.btnTelegram.background = getSettingsGlassCardDrawable(isLightContext, 16f, SettingsCardVariant.NORMAL)
+        binding.rowMainQuickActions.tvTelegram.setTextColor(titleTextColor)
+        binding.rowMainQuickActions.ivTelegramIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#2AABEE"))
 
         updateConnectButtonAppearance()
         updateActiveProtectionChips()
@@ -11339,27 +11339,27 @@ class MainActivity : AppCompatActivity() {
         val dnsOn = settingsRepository.selectedDnsId != com.naua_security_mirage.app.data.model.DnsServer.PLAIN_ID
         val ksOn = settingsRepository.isKillSwitchEnabled
         styleChip(
-            binding.chipProtectRu,
+            binding.rowActiveProtections.chipProtectRu,
             ruOn,
             if (isLightCtx) 0xFF047857.toInt() else 0xFF6EE7B7.toInt(),
             if (isLightCtx) 0x1A10B981 else 0x1A10B981,
             if (isLightCtx) 0x4A059669 else 0x4534D399
         )
         styleChip(
-            binding.chipProtectDns,
+            binding.rowActiveProtections.chipProtectDns,
             dnsOn,
             if (isLightCtx) 0xFF0369A1.toInt() else 0xFF7DD3FC.toInt(),
             if (isLightCtx) 0x1A0284C7 else 0x1A38BDF8,
             if (isLightCtx) 0x4A0284C7 else 0x4538BDF8
         )
         styleChip(
-            binding.chipProtectKillSwitch,
+            binding.rowActiveProtections.chipProtectKillSwitch,
             ksOn,
             if (isLightCtx) 0xFF334155.toInt() else 0xFFCBD5E1.toInt(),
             if (isLightCtx) 0x140F172A else 0x1F334155,
             if (isLightCtx) 0x3D64748B else 0x4594A3B8
         )
-        binding.rowActiveProtections.visibility =
+        binding.rowActiveProtections.root.visibility =
             if (showRow && (ruOn || dnsOn || ksOn)) View.VISIBLE else View.GONE
     }
 
